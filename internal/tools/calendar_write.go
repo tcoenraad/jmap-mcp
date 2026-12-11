@@ -18,8 +18,8 @@ import (
 func (s *Server) registerCreateEvent() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "create_event",
-		Description: "Create an event in one of the user's calendars, after the user confirms it: title, start, end or duration, time zone, all-day, " +
-			"location, description, a reminder and an optional repetition. Without invite nobody is emailed; with invite the server emails the invitations.",
+		Description: "Create an event in one of the user's calendars: title, start, end or duration, time zone, all-day, location, description, " +
+			"a reminder and an optional repetition. Without invite nobody is emailed; with invite the server emails the invitations, after the user confirms them.",
 		Annotations: &mcp.ToolAnnotations{Title: "Create calendar event", DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 	}, handler(s.createEvent))
 }
@@ -41,7 +41,7 @@ type createEventInput struct {
 	RepeatCount     int      `json:"repeat_count,omitempty" jsonschema:"with repeat: number of occurrences"`
 	RepeatUntil     string   `json:"repeat_until,omitempty" jsonschema:"with repeat: last day (YYYY-MM-DD), included; not with repeat_count"`
 	Invite          []string `json:"invite,omitempty" jsonschema:"email addresses to invite; the server emails them an invitation with the user as organizer"`
-	Confirm         bool     `json:"confirm,omitempty" jsonschema:"only when the client cannot ask the user itself: set it after the user explicitly approved the event"`
+	Confirm         bool     `json:"confirm,omitempty" jsonschema:"with invite, only when the client cannot ask the user itself: set it after the user explicitly approved the invitations"`
 }
 
 var isoDuration = regexp.MustCompile(`^P(\d+W)?(\d+D)?(T(\d+H)?(\d+M)?(\d+S)?)?$`)
@@ -98,8 +98,10 @@ func (s *Server) createEvent(ctx context.Context, req *mcp.CallToolRequest, in c
 	if len(invite) > 0 {
 		msg += "\nThe server emails an invitation to: " + strings.Join(invite, ", ")
 	}
-	if res, err := confirmOrArg(ctx, d, "confirm_event", msg, in.Confirm, "Creating a calendar event"); err != nil || res != nil {
-		return res, err
+	if len(invite) > 0 {
+		if res, err := confirmOrArg(ctx, d, "confirm_event", msg, in.Confirm, "Inviting people"); err != nil || res != nil {
+			return res, err
+		}
 	}
 
 	r := &jmap.Request{}

@@ -20,8 +20,8 @@ type elicitations struct{ asked []string }
 func (e *elicitations) handle(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
 	e.asked = append(e.asked, req.Params.Message)
 	b, _ := json.Marshal(req.Params.RequestedSchema)
-	if strings.Contains(string(b), `"confirm"`) {
-		return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"confirm": true}}, nil
+	if !strings.Contains(string(b), `"choice"`) {
+		return &mcp.ElicitResult{Action: "accept"}, nil
 	}
 	return &mcp.ElicitResult{Action: "decline"}, nil
 }
