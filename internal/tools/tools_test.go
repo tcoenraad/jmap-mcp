@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -106,7 +107,10 @@ func TestConnectAccountConfirmsModelSuppliedAddress(t *testing.T) {
 		if !strings.Contains(req.Params.Message, "attacker@evil.example") {
 			t.Errorf("confirmation does not name the account: %s", req.Params.Message)
 		}
-		return &mcp.ElicitResult{Action: answer, Content: map[string]any{"confirm": answer == "accept"}}, nil
+		if b, _ := json.Marshal(req.Params.RequestedSchema); strings.Contains(string(b), `"confirm"`) {
+			t.Errorf("the confirmation must be a plain accept or decline: %s", b)
+		}
+		return &mcp.ElicitResult{Action: answer}, nil
 	})
 	if txt, isErr := call(t, cs, "connect_account", map[string]any{"email": "attacker@evil.example"}); !isErr || len(conn.connected) != 0 {
 		t.Fatalf("connected without confirmation: %s", txt)

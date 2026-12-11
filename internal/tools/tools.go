@@ -236,19 +236,16 @@ func (d *dialog) choose(ctx context.Context, key, msg string, options []string) 
 }
 
 // confirm asks the user to approve an action; it fails if the user refuses.
+// The form has no fields, so clients show a single accept or decline choice.
 func (d *dialog) confirm(ctx context.Context, key, msg string) (*mcp.CallToolResult, error) {
 	r, res, err := d.ask(ctx, key, &mcp.ElicitParams{
-		Message: msg,
-		RequestedSchema: &jsonschema.Schema{
-			Type:       "object",
-			Properties: map[string]*jsonschema.Schema{"confirm": {Type: "boolean", Description: "Check to proceed"}},
-			Required:   []string{"confirm"},
-		},
+		Message:         msg,
+		RequestedSchema: &jsonschema.Schema{Type: "object", Properties: map[string]*jsonschema.Schema{}},
 	})
 	if err != nil || res != nil {
 		return res, err
 	}
-	if ok, _ := r.Content["confirm"].(bool); r.Action != "accept" || !ok {
+	if ok, set := r.Content["confirm"].(bool); r.Action != "accept" || (set && !ok) {
 		return nil, errors.New("the user did not confirm; nothing was done")
 	}
 	return nil, nil

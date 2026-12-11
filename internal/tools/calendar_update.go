@@ -20,17 +20,19 @@ import (
 func (s *Server) registerChangeEvents() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "update_event",
-		Description: "Change an event, or one occurrence of a recurring event by its occurrence id, after the user confirms it: title, times, all-day, " +
-			"location, description, reminder, repetition, and invite or uninvite people (the server emails them). " +
-			"Or answer an invitation with reply (accepted, tentative, declined), which emails the organizer. " +
+		Description: "Change an event, or one occurrence of a recurring event by its occurrence id: title, times, all-day, " +
+			"location, description, reminder, repetition, and invite or uninvite people. " +
+			"Or answer an invitation with reply (accepted, tentative, declined). " +
+			"When the server will email anyone (participants, invitees or the organizer), the user confirms it first. " +
 			"Only the organizer can change an event with other participants.",
 		Annotations: &mcp.ToolAnnotations{Title: "Update calendar event", DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 	}, handler(s.updateEvent))
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "delete_events",
-		Description: "Delete events after the user confirms it. An occurrence id removes only that occurrence, an event id the whole series. " +
-			"For events with other participants the server emails them: a cancellation when the user organizes it, a decline to the organizer otherwise.",
+		Description: "Delete events. An occurrence id removes only that occurrence, an event id the whole series. " +
+			"For events with other participants the server emails them, a cancellation when the user organizes it or a decline to the organizer, " +
+			"and the user confirms that first.",
 		Annotations: &mcp.ToolAnnotations{Title: "Delete calendar events", DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
 	}, handler(s.deleteEvents))
 }
@@ -300,7 +302,7 @@ type updateEventInput struct {
 	Invite          []string `json:"invite,omitempty" jsonschema:"email addresses to invite; the server emails them an invitation"`
 	Uninvite        []string `json:"uninvite,omitempty" jsonschema:"email addresses to remove; the server emails them a cancellation"`
 	Reply           string   `json:"reply,omitempty" jsonschema:"answer an invitation: accepted, tentative or declined; emails the organizer; not with other changes"`
-	Confirm         bool     `json:"confirm,omitempty" jsonschema:"only when the client cannot ask the user itself: set it after the user explicitly approved the change"`
+	Confirm         bool     `json:"confirm,omitempty" jsonschema:"when the change emails anyone, only if the client cannot ask the user itself: set it after the user explicitly approved it"`
 }
 
 func (in *updateEventInput) changesEvent() bool {
@@ -343,8 +345,10 @@ func (s *Server) updateEvent(ctx context.Context, req *mcp.CallToolRequest, in u
 	if len(notify) > 0 {
 		msg += "\nThe server emails this to: " + strings.Join(notify, ", ")
 	}
-	if res, err := confirmOrArg(ctx, d, "confirm_update_event", msg, in.Confirm, "Changing a calendar event"); err != nil || res != nil {
-		return res, err
+	if len(notify) > 0 {
+		if res, err := confirmOrArg(ctx, d, "confirm_update_event", msg, in.Confirm, "Emailing event changes"); err != nil || res != nil {
+			return res, err
+		}
 	}
 
 	r := &jmap.Request{}
@@ -579,7 +583,7 @@ func orNone(s string) string {
 type deleteEventsInput struct {
 	Account string   `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
 	IDs     []string `json:"ids" jsonschema:"event ids (whole series) or occurrence ids (only that occurrence), at most 50"`
-	Confirm bool     `json:"confirm,omitempty" jsonschema:"only when the client cannot ask the user itself: set it after the user explicitly approved the deletion"`
+	Confirm bool     `json:"confirm,omitempty" jsonschema:"when the deletion emails anyone, only if the client cannot ask the user itself: set it after the user explicitly approved it"`
 }
 
 func (s *Server) deleteEvents(ctx context.Context, req *mcp.CallToolRequest, in deleteEventsInput) (*mcp.CallToolResult, error) {
@@ -610,8 +614,10 @@ func (s *Server) deleteEvents(ctx context.Context, req *mcp.CallToolRequest, in 
 		lines = append(lines, line)
 	}
 	msg := fmt.Sprintf("Delete from %s? This cannot be undone.\n%s", cc.acct.Email, strings.Join(lines, "\n"))
-	if res, err := confirmOrArg(ctx, d, "confirm_delete_events", msg, in.Confirm, "Deleting calendar events"); err != nil || res != nil {
-		return res, err
+	if len(notify) > 0 {
+		if res, err := confirmOrArg(ctx, d, "confirm_delete_events", msg, in.Confirm, "Emailing cancellations or declines"); err != nil || res != nil {
+			return res, err
+		}
 	}
 	destroy := make([]jmap.ID, len(in.IDs))
 	for i, id := range in.IDs {

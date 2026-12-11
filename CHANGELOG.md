@@ -23,6 +23,9 @@ All notable changes to this project are documented here. The format follows
   delete events, invite or uninvite people and reply to invitations. Every change is confirmed by
   the user, and the confirmation names who the server will email (iTIP); without participants
   nothing is emailed. The tool surface limit goes from 15 to 20.
+- Confirmations are a plain accept or decline, without a checkbox. Calendar changes are confirmed
+  by the bridge only when the server will email someone; other changes rely on the client's own
+  approval of write tools.
 
 ### Fixed
 
