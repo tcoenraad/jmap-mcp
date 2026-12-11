@@ -99,7 +99,7 @@ func (m *CalendarEventQuery) Requires() []jmap.URI { return []jmap.URI{CapCalend
 type CalendarEventQueryResponse struct {
 	IDs      []jmap.ID `json:"ids"`
 	Position int64     `json:"position"`
-	Total    *uint64   `json:"total,omitempty"`
+	Total    uint64    `json:"total"`
 }
 
 // CalendarEventGet is CalendarEvent/get. The ids may come from a previous query.

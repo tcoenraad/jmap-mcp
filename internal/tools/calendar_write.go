@@ -83,7 +83,7 @@ func (s *Server) createEvent(ctx context.Context, req *mcp.CallToolRequest, in c
 	sid := r.Invoke(&jmapc.CalendarEventSet{Account: cc.id, Create: map[jmap.ID]map[string]any{"new": ev.js}})
 	gid := r.Invoke(&jmapc.CalendarEventGet{
 		Account: cc.id, IDsRef: &jmap.ResultReference{ResultOf: sid, Name: "CalendarEvent/set", Path: "/created/new/id"},
-		Properties: eventDetailProperties,
+		Properties: eventSummaryProperties,
 	})
 	resp, err := cc.c.Do(ctx, r)
 	if err != nil {
@@ -98,13 +98,12 @@ func (s *Server) createEvent(ctx context.Context, req *mcp.CallToolRequest, in c
 	}
 	created := set.Created["new"]
 	if created == nil {
-		return nil, errors.New("the server did not report the created event")
+		return nil, errors.New("the server did not create the event")
 	}
-	out := map[string]any{"created": true, "id": created.ID}
 	if g, err := jmapc.Result[*jmapc.CalendarEventGetResponse](resp, gid); err == nil && len(g.List) > 0 {
-		out["event"] = newEventView(g.List[0], calendarNames(cals)).withDetails(g.List[0], cc.acct.Email)
+		return text(newEventView(g.List[0], calendarNames(cals))), nil
 	}
-	return text(out), nil
+	return text(map[string]any{"id": created.ID}), nil
 }
 
 // writableCalendar picks the named calendar, or the default one, and checks the user may add events to it.

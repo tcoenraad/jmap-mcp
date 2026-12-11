@@ -15,13 +15,13 @@ All notable changes to this project are documented here. The format follows
   requested when that metadata advertises it. An OpenID provider supporting resource indicators,
   such as Pocket ID, then issues tokens for the JMAP server with only the mail scope, so jmap-mcp
   no longer needs to reuse the JMAP server's web client.
-- `calendar_events`, a read-only tool for JMAP for Calendars: events in a time range with
-  recurrences expanded by the server, the details of one event and the list of calendars. It is
+- Calendars over JMAP for Calendars, shaped like the mail tools: `list_calendars`, `search_events`
+  (a time range with recurrences expanded by the server) and `get_event`. They are
   registered when an account grants calendars, and the calendars scope is requested alongside the
   mail scope when advertised; accounts connected earlier must reconnect to grant it.
 - `create_event`: creates an event after the user's confirmation, with a time zone, all-day
   days, location, reminder and repetition. It adds no participants and turns scheduling messages
-  off, so no invitation is emailed. The tool surface limit goes from 15 to 16.
+  off, so no invitation is emailed. The tool surface limit goes from 15 to 18.
 
 ### Fixed
 
