@@ -35,6 +35,9 @@ All notable changes to this project are documented here. The format follows
 - Calendars: `find_free_time` from the server's availability (JMAP principals), `scope:
   this_and_following` in `update_event` to split a series like mail apps do, `show_as`,
   `categories` and `private` on events, and `reply_comment` with a reply to an invitation.
+- Contacts over JMAP for Contacts (RFC 9610): `search_contacts`, `get_contact`, `create_contact`,
+  `update_contact` and `delete_contacts`; the contacts scope is requested when advertised.
+- `list_scheduled_emails` and `cancel_scheduled_emails`: a cancelled message goes back to Drafts.
 
 ### Fixed
 
