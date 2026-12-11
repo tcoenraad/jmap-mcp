@@ -309,6 +309,7 @@ func (s *Server) getEvent(ctx context.Context, req *mcp.CallToolRequest, in getE
 	r := &jmap.Request{}
 	cid := r.Invoke(&jmapc.CalendarGet{Account: cc.id})
 	gid := r.Invoke(&jmapc.CalendarEventGet{Account: cc.id, IDs: []jmap.ID{jmap.ID(in.ID)}, Properties: eventDetailProperties, TimeZone: in.TimeZone})
+	pid := r.Invoke(&jmapc.ParticipantIdentityGet{Account: cc.id})
 	resp, err := cc.c.Do(ctx, r)
 	if err != nil {
 		return nil, err
@@ -324,7 +325,11 @@ func (s *Server) getEvent(ctx context.Context, req *mcp.CallToolRequest, in getE
 	if err != nil {
 		return nil, err
 	}
-	return text(newEventView(g.List[0], calendarNames(cals)).withDetails(g.List[0], cc.acct.Email, bodyLimit(in.MaxBodyLength))), nil
+	var idList []*jmapc.ParticipantIdentity
+	if p, err := jmapc.Result[*jmapc.ParticipantIdentityGetResponse](resp, pid); err == nil {
+		idList = p.List
+	}
+	return text(newEventView(g.List[0], calendarNames(cals)).withDetails(g.List[0], newIdentities(idList, cc.acct.Email), bodyLimit(in.MaxBodyLength))), nil
 }
 
 // eventView is the compact form of a JSCalendar event or occurrence.
@@ -424,7 +429,7 @@ type eventDetails struct {
 	ReminderMinutes []int             `json:"reminders_minutes_before,omitempty"`
 }
 
-func (v *eventView) withDetails(raw map[string]json.RawMessage, accountEmail string, maxChars int) *eventDetails {
+func (v *eventView) withDetails(raw map[string]json.RawMessage, ids *myIdentities, maxChars int) *eventDetails {
 	var e struct {
 		UID              string                          `json:"uid"`
 		Description      string                          `json:"description"`
@@ -490,7 +495,7 @@ func (v *eventView) withDetails(raw map[string]json.RawMessage, accountEmail str
 		}
 		email = strings.TrimPrefix(strings.TrimPrefix(email, "mailto:"), "MAILTO:")
 		pv := participantView{Name: p.Name, Email: email, Roles: trueKeys(p.Roles), Status: p.ParticipationStatus}
-		pv.IsYou = accountEmail != "" && strings.EqualFold(email, accountEmail)
+		pv.IsYou = ids.mine(address(email))
 		if pv.IsYou {
 			d.YourStatus = p.ParticipationStatus
 		}

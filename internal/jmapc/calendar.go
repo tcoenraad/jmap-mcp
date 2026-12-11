@@ -16,6 +16,7 @@ func init() {
 	jmap.RegisterMethod("CalendarEvent/get", func() jmap.MethodResponse { return &CalendarEventGetResponse{} })
 	jmap.RegisterMethod("CalendarEvent/query", func() jmap.MethodResponse { return &CalendarEventQueryResponse{} })
 	jmap.RegisterMethod("CalendarEvent/set", func() jmap.MethodResponse { return &CalendarEventSetResponse{} })
+	jmap.RegisterMethod("ParticipantIdentity/get", func() jmap.MethodResponse { return &ParticipantIdentityGetResponse{} })
 }
 
 // CalendarAccount returns the primary calendars account id, falling back to the mail account.
@@ -126,6 +127,8 @@ type CalendarEventGetResponse struct {
 type CalendarEventSet struct {
 	Account                jmap.ID                    `json:"accountId"`
 	Create                 map[jmap.ID]map[string]any `json:"create,omitempty"`
+	Update                 map[jmap.ID]map[string]any `json:"update,omitempty"`
+	Destroy                []jmap.ID                  `json:"destroy,omitempty"`
 	SendSchedulingMessages bool                       `json:"sendSchedulingMessages"`
 }
 
@@ -134,12 +137,37 @@ func (m *CalendarEventSet) Requires() []jmap.URI { return []jmap.URI{CapCalendar
 
 // CalendarEventSetResponse is the response to CalendarEvent/set.
 type CalendarEventSetResponse struct {
-	Created    map[jmap.ID]*CreatedEvent  `json:"created"`
-	NotCreated map[jmap.ID]*jmap.SetError `json:"notCreated"`
+	Created      map[jmap.ID]*CreatedEvent   `json:"created"`
+	NotCreated   map[jmap.ID]*jmap.SetError  `json:"notCreated"`
+	Updated      map[jmap.ID]json.RawMessage `json:"updated"`
+	NotUpdated   map[jmap.ID]*jmap.SetError  `json:"notUpdated"`
+	Destroyed    []jmap.ID                   `json:"destroyed"`
+	NotDestroyed map[jmap.ID]*jmap.SetError  `json:"notDestroyed"`
 }
 
 // CreatedEvent holds the server-set properties of a created event.
 type CreatedEvent struct {
 	ID  jmap.ID `json:"id"`
 	UID string  `json:"uid"`
+}
+
+// ParticipantIdentity is an address the user takes part in events with.
+type ParticipantIdentity struct {
+	ID              jmap.ID `json:"id"`
+	Name            string  `json:"name"`
+	CalendarAddress string  `json:"calendarAddress"`
+	IsDefault       bool    `json:"isDefault"`
+}
+
+// ParticipantIdentityGet is ParticipantIdentity/get.
+type ParticipantIdentityGet struct {
+	Account jmap.ID `json:"accountId"`
+}
+
+func (m *ParticipantIdentityGet) Name() string         { return "ParticipantIdentity/get" }
+func (m *ParticipantIdentityGet) Requires() []jmap.URI { return []jmap.URI{CapCalendars} }
+
+// ParticipantIdentityGetResponse is the response to ParticipantIdentity/get.
+type ParticipantIdentityGetResponse struct {
+	List []*ParticipantIdentity `json:"list"`
 }

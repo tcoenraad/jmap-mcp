@@ -19,28 +19,29 @@ func (s *Server) registerCreateEvent() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "create_event",
 		Description: "Create an event in one of the user's calendars, after the user confirms it: title, start, end or duration, time zone, all-day, " +
-			"location, description, a reminder and an optional repetition. It invites nobody: no participants are added and no email is sent.",
+			"location, description, a reminder and an optional repetition. Without invite nobody is emailed; with invite the server emails the invitations.",
 		Annotations: &mcp.ToolAnnotations{Title: "Create calendar event", DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 	}, handler(s.createEvent))
 }
 
 type createEventInput struct {
-	Account         string `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
-	Title           string `json:"title" jsonschema:"title of the event"`
-	Start           string `json:"start" jsonschema:"local start YYYY-MM-DDTHH:MM in time_zone, or RFC 3339 with an offset; YYYY-MM-DD for an all-day event"`
-	End             string `json:"end,omitempty" jsonschema:"local end in the same form as start; for an all-day event the last day, included"`
-	Duration        string `json:"duration,omitempty" jsonschema:"ISO 8601 duration instead of end, e.g. PT30M, PT1H30M, P2D; default PT1H, or P1D for all-day"`
-	AllDay          bool   `json:"all_day,omitempty" jsonschema:"an all-day event, shown without a time"`
-	TimeZone        string `json:"time_zone,omitempty" jsonschema:"IANA time zone of start and end, e.g. Europe/Amsterdam; defaults to the calendar's time zone"`
-	Calendar        string `json:"calendar,omitempty" jsonschema:"calendar id or name; defaults to the default calendar"`
-	Location        string `json:"location,omitempty" jsonschema:"place of the event"`
-	Description     string `json:"description,omitempty" jsonschema:"plain-text notes"`
-	ReminderMinutes *int   `json:"reminder_minutes,omitempty" jsonschema:"remind this many minutes before the start; omit for no reminder"`
-	Repeat          string `json:"repeat,omitempty" jsonschema:"daily, weekly, monthly or yearly; omit for a single event"`
-	RepeatInterval  int    `json:"repeat_interval,omitempty" jsonschema:"with repeat: every n days, weeks, months or years; default 1"`
-	RepeatCount     int    `json:"repeat_count,omitempty" jsonschema:"with repeat: number of occurrences"`
-	RepeatUntil     string `json:"repeat_until,omitempty" jsonschema:"with repeat: last day (YYYY-MM-DD), included; not with repeat_count"`
-	Confirm         bool   `json:"confirm,omitempty" jsonschema:"only when the client cannot ask the user itself: set it after the user explicitly approved the event"`
+	Account         string   `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
+	Title           string   `json:"title" jsonschema:"title of the event"`
+	Start           string   `json:"start" jsonschema:"local start YYYY-MM-DDTHH:MM in time_zone, or RFC 3339 with an offset; YYYY-MM-DD for an all-day event"`
+	End             string   `json:"end,omitempty" jsonschema:"local end in the same form as start; for an all-day event the last day, included"`
+	Duration        string   `json:"duration,omitempty" jsonschema:"ISO 8601 duration instead of end, e.g. PT30M, PT1H30M, P2D; default PT1H, or P1D for all-day"`
+	AllDay          bool     `json:"all_day,omitempty" jsonschema:"an all-day event, shown without a time"`
+	TimeZone        string   `json:"time_zone,omitempty" jsonschema:"IANA time zone of start and end, e.g. Europe/Amsterdam; defaults to the calendar's time zone"`
+	Calendar        string   `json:"calendar,omitempty" jsonschema:"calendar id or name; defaults to the default calendar"`
+	Location        string   `json:"location,omitempty" jsonschema:"place of the event"`
+	Description     string   `json:"description,omitempty" jsonschema:"plain-text notes"`
+	ReminderMinutes *int     `json:"reminder_minutes,omitempty" jsonschema:"remind this many minutes before the start; omit for no reminder"`
+	Repeat          string   `json:"repeat,omitempty" jsonschema:"daily, weekly, monthly or yearly; omit for a single event"`
+	RepeatInterval  int      `json:"repeat_interval,omitempty" jsonschema:"with repeat: every n days, weeks, months or years; default 1"`
+	RepeatCount     int      `json:"repeat_count,omitempty" jsonschema:"with repeat: number of occurrences"`
+	RepeatUntil     string   `json:"repeat_until,omitempty" jsonschema:"with repeat: last day (YYYY-MM-DD), included; not with repeat_count"`
+	Invite          []string `json:"invite,omitempty" jsonschema:"email addresses to invite; the server emails them an invitation with the user as organizer"`
+	Confirm         bool     `json:"confirm,omitempty" jsonschema:"only when the client cannot ask the user itself: set it after the user explicitly approved the event"`
 }
 
 var isoDuration = regexp.MustCompile(`^P(\d+W)?(\d+D)?(T(\d+H)?(\d+M)?(\d+S)?)?$`)
@@ -74,13 +75,35 @@ func (s *Server) createEvent(ctx context.Context, req *mcp.CallToolRequest, in c
 		return nil, err
 	}
 	ev.js["calendarIds"] = map[jmap.ID]bool{cal.ID: true}
+	invite, err := parseInvitees(in.Invite)
+	if err != nil {
+		return nil, err
+	}
+	if len(invite) > 0 {
+		ids, err := cc.identities(ctx)
+		if err != nil {
+			return nil, err
+		}
+		parts := map[string]any{participantKey(ids.me.CalendarAddress): organizerParticipant(ids.me)}
+		for _, a := range invite {
+			if ids.mine(a) {
+				return nil, fmt.Errorf("%s is the user's own address", a)
+			}
+			parts[participantKey(a)] = inviteeParticipant(a)
+		}
+		ev.js["participants"] = parts
+		ev.js["organizerCalendarAddress"] = ids.me.CalendarAddress
+	}
 	msg := fmt.Sprintf("Create this event in the calendar %q of %s?\n%s", cal.Name, cc.acct.Email, strings.Join(ev.lines, "\n"))
+	if len(invite) > 0 {
+		msg += "\nThe server emails an invitation to: " + strings.Join(invite, ", ")
+	}
 	if res, err := confirmOrArg(ctx, d, "confirm_event", msg, in.Confirm, "Creating a calendar event"); err != nil || res != nil {
 		return res, err
 	}
 
 	r := &jmap.Request{}
-	sid := r.Invoke(&jmapc.CalendarEventSet{Account: cc.id, Create: map[jmap.ID]map[string]any{"new": ev.js}})
+	sid := r.Invoke(&jmapc.CalendarEventSet{Account: cc.id, Create: map[jmap.ID]map[string]any{"new": ev.js}, SendSchedulingMessages: len(invite) > 0})
 	gid := r.Invoke(&jmapc.CalendarEventGet{
 		Account: cc.id, IDsRef: &jmap.ResultReference{ResultOf: sid, Name: "CalendarEvent/set", Path: "/created/new/id"},
 		Properties: eventSummaryProperties,
@@ -129,26 +152,53 @@ func writableCalendar(cals []*jmapc.Calendar, key string) (*jmapc.Calendar, erro
 func buildEvent(in createEventInput, calTZ string) (*newEvent, error) {
 	ev := &newEvent{js: map[string]any{"@type": "Event", "title": in.Title}}
 	ev.lines = append(ev.lines, "Title: "+in.Title)
+	if err := eventTimes(ev, in, calTZ); err != nil {
+		return nil, err
+	}
+
+	if l := strings.TrimSpace(in.Location); l != "" {
+		ev.js["locations"] = map[string]any{"1": map[string]any{"@type": "Location", "name": l}}
+		ev.lines = append(ev.lines, "Location: "+l)
+	}
+	if desc := strings.TrimSpace(in.Description); desc != "" {
+		ev.js["description"] = desc
+		ev.lines = append(ev.lines, "Description: "+desc)
+	}
+	if m := in.ReminderMinutes; m != nil {
+		if *m < 0 || *m > 4*7*24*60 {
+			return nil, errors.New("reminder_minutes must be between 0 and 40320 (four weeks)")
+		}
+		ev.js["alerts"] = reminderAlert(*m)
+		ev.lines = append(ev.lines, fmt.Sprintf("Reminder: %d minutes before", *m))
+	}
+	if err := addRepeat(ev, in); err != nil {
+		return nil, err
+	}
+	return ev, nil
+}
+
+// eventTimes sets start, timeZone or showWithoutTime, and duration from the input, and adds the "When" line.
+func eventTimes(ev *newEvent, in createEventInput, calTZ string) error {
 	if in.End != "" && in.Duration != "" {
-		return nil, errors.New("give either end or duration, not both")
+		return errors.New("give either end or duration, not both")
 	}
 	if in.Duration != "" && (!isoDuration.MatchString(in.Duration) || in.Duration == "P" || strings.HasSuffix(in.Duration, "T")) {
-		return nil, fmt.Errorf("invalid duration %q: use ISO 8601 such as PT30M, PT1H30M or P2D", in.Duration)
+		return fmt.Errorf("invalid duration %q: use ISO 8601 such as PT30M, PT1H30M or P2D", in.Duration)
 	}
 
 	if in.AllDay {
 		start, err := time.Parse("2006-01-02", in.Start)
 		if err != nil {
-			return nil, fmt.Errorf("an all-day event needs start as YYYY-MM-DD, got %q", in.Start)
+			return fmt.Errorf("an all-day event needs start as YYYY-MM-DD, got %q", in.Start)
 		}
 		dur := in.Duration
 		last := start
 		if in.End != "" {
 			if last, err = time.Parse("2006-01-02", in.End); err != nil {
-				return nil, fmt.Errorf("an all-day event needs end as YYYY-MM-DD, got %q", in.End)
+				return fmt.Errorf("an all-day event needs end as YYYY-MM-DD, got %q", in.End)
 			}
 			if last.Before(start) {
-				return nil, errors.New("end is before start")
+				return errors.New("end is before start")
 			}
 			dur = fmt.Sprintf("P%dD", int(last.Sub(start).Hours()/24)+1)
 		}
@@ -170,17 +220,17 @@ func buildEvent(in createEventInput, calTZ string) (*newEvent, error) {
 		}
 		start, offset, err := parseEventTime(in.Start)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if tz == "" {
 			if !offset {
-				return nil, errors.New("time_zone is required: the calendar has no time zone and start has no offset")
+				return errors.New("time_zone is required: the calendar has no time zone and start has no offset")
 			}
 			tz = "Etc/UTC"
 		}
 		loc, err := time.LoadLocation(tz)
 		if err != nil {
-			return nil, fmt.Errorf("unknown time zone %q: use an IANA name such as Europe/Amsterdam", tz)
+			return fmt.Errorf("unknown time zone %q: use an IANA name such as Europe/Amsterdam", tz)
 		}
 		start = inZone(start, offset, loc)
 		dur := in.Duration
@@ -188,11 +238,11 @@ func buildEvent(in createEventInput, calTZ string) (*newEvent, error) {
 		if in.End != "" {
 			e, eOffset, err := parseEventTime(in.End)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			end = inZone(e, eOffset, loc)
 			if !end.After(start) {
-				return nil, errors.New("end must be after start")
+				return errors.New("end must be after start")
 			}
 			dur = formatDuration(end.Sub(start))
 		}
@@ -211,29 +261,7 @@ func buildEvent(in createEventInput, calTZ string) (*newEvent, error) {
 		}
 		ev.lines = append(ev.lines, when)
 	}
-
-	if l := strings.TrimSpace(in.Location); l != "" {
-		ev.js["locations"] = map[string]any{"1": map[string]any{"@type": "Location", "name": l}}
-		ev.lines = append(ev.lines, "Location: "+l)
-	}
-	if desc := strings.TrimSpace(in.Description); desc != "" {
-		ev.js["description"] = desc
-		ev.lines = append(ev.lines, "Description: "+desc)
-	}
-	if m := in.ReminderMinutes; m != nil {
-		if *m < 0 || *m > 4*7*24*60 {
-			return nil, errors.New("reminder_minutes must be between 0 and 40320 (four weeks)")
-		}
-		ev.js["alerts"] = map[string]any{"1": map[string]any{
-			"@type": "Alert", "action": "display",
-			"trigger": map[string]any{"@type": "OffsetTrigger", "offset": "-" + formatDuration(time.Duration(*m)*time.Minute)},
-		}}
-		ev.lines = append(ev.lines, fmt.Sprintf("Reminder: %d minutes before", *m))
-	}
-	if err := addRepeat(ev, in); err != nil {
-		return nil, err
-	}
-	return ev, nil
+	return nil
 }
 
 func parseEventTime(s string) (t time.Time, offset bool, err error) {
@@ -326,4 +354,12 @@ func addRepeat(ev *newEvent, in createEventInput) error {
 	ev.js["recurrenceRule"] = rule
 	ev.lines = append(ev.lines, line)
 	return nil
+}
+
+// reminderAlert is a display alert m minutes before the start.
+func reminderAlert(m int) map[string]any {
+	return map[string]any{"1": map[string]any{
+		"@type": "Alert", "action": "display",
+		"trigger": map[string]any{"@type": "OffsetTrigger", "offset": "-" + formatDuration(time.Duration(m)*time.Minute)},
+	}}
 }

@@ -55,7 +55,7 @@ func TestEventView(t *testing.T) {
 	if v.BaseEventID != "f" || !v.Recurring || v.Location != "Hall A; Gym" || len(v.Calendars) != 1 || v.Calendars[0] != "Personal" || v.Status != "" {
 		t.Fatalf("view %+v", v)
 	}
-	d := v.withDetails(raw, "alice@example.test", defaultBodyLen)
+	d := v.withDetails(raw, newIdentities(nil, "alice@example.test"), defaultBodyLen)
 	if d.Organizer == nil || d.Organizer.Email != "carol@example.org" || len(d.Participants) != 1 || !d.Participants[0].IsYou ||
 		d.YourStatus != "tentative" || len(d.Links) != 1 || len(d.ReminderMinutes) != 1 || d.ReminderMinutes[0] != 15 {
 		t.Fatalf("details %+v", d)

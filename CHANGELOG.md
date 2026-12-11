@@ -19,9 +19,10 @@ All notable changes to this project are documented here. The format follows
   (a time range with recurrences expanded by the server) and `get_event`. They are
   registered when an account grants calendars, and the calendars scope is requested alongside the
   mail scope when advertised; accounts connected earlier must reconnect to grant it.
-- `create_event`: creates an event after the user's confirmation, with a time zone, all-day
-  days, location, reminder and repetition. It adds no participants and turns scheduling messages
-  off, so no invitation is emailed. The tool surface limit goes from 15 to 18.
+- `create_event`, `update_event` and `delete_events`: create, change (also one occurrence) and
+  delete events, invite or uninvite people and reply to invitations. Every change is confirmed by
+  the user, and the confirmation names who the server will email (iTIP); without participants
+  nothing is emailed. The tool surface limit goes from 15 to 20.
 
 ### Fixed
 

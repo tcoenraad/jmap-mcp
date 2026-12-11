@@ -58,7 +58,9 @@ converted to text and truncated with an explicit flag.
 | `list_calendars` | Calendars with id, name, color, time zone, default, hidden and read-only flags ([JMAP for Calendars](https://datatracker.ietf.org/doc/draft-ietf-jmap-calendars/)). Registered when the account grants calendars, like the other event tools. |
 | `search_events` | Events in a time range (default the next 7 days) by text or calendar, recurrences expanded, sorted by start, with pagination. |
 | `get_event` | One event or occurrence: description, locations, meeting links, organizer, participants and replies, recurrence, reminders. |
-| `create_event` | Create an event in a calendar (time zone, all-day, location, reminder, repetition) after the user confirms; it adds no participants, so nobody is emailed. Registered when the account grants calendars. |
+| `create_event` | Create an event (time zone, all-day, location, reminder, repetition, optional invitees) after the user confirms; only invitees are emailed, by the server. |
+| `update_event` | Change an event or one occurrence, invite or uninvite people, or reply to an invitation (accepted, tentative, declined); confirmed, and the confirmation names who the server emails. Only the organizer changes events with other participants. |
+| `delete_events` | Delete events or single occurrences after confirmation; participants get a cancellation, or the organizer a decline. |
 
 The resource `jmap-mcp://status` describes the connected accounts, the discovered servers and the
 capabilities they announce.
