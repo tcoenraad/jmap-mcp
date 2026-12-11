@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
   requested when that metadata advertises it. An OpenID provider supporting resource indicators,
   such as Pocket ID, then issues tokens for the JMAP server with only the mail scope, so jmap-mcp
   no longer needs to reuse the JMAP server's web client.
+- `calendar_events`, a read-only tool for JMAP for Calendars: events in a time range with
+  recurrences expanded by the server, the details of one event and the list of calendars. It is
+  registered when an account grants calendars, and the calendars scope is requested alongside the
+  mail scope when advertised; accounts connected earlier must reconnect to grant it.
 
 ### Fixed
 

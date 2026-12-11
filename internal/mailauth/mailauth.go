@@ -27,6 +27,9 @@ import (
 // MailScope is the JMAP mail scope advertised by Stalwart and other JMAP servers.
 const MailScope = "urn:ietf:params:oauth:scope:mail"
 
+// CalendarsScope is the JMAP calendars scope; it is requested alongside MailScope when advertised.
+const CalendarsScope = "urn:ietf:params:oauth:scope:calendars"
+
 // Meta is RFC 8414 metadata plus the device endpoint (RFC 8628).
 type Meta struct {
 	oauthex.AuthServerMeta
@@ -326,11 +329,12 @@ func (e *Env) StaticClient(ctx context.Context, server string, r *Registration) 
 	return e.DiscoverAuthServer(ctx, server)
 }
 
-// Scopes returns the scopes to request: openid, email, the JMAP mail scope and offline_access when advertised.
+// Scopes returns the scopes to request: openid, email, the JMAP mail and calendars scopes and offline_access when advertised.
 func Scopes(m *Meta, resourceScopes []string) []string {
 	var s []string
-	for _, want := range []string{"openid", "email", MailScope, "offline_access"} {
-		if slices.Contains(m.ScopesSupported, want) || (want == MailScope && slices.Contains(resourceScopes, want)) {
+	for _, want := range []string{"openid", "email", MailScope, CalendarsScope, "offline_access"} {
+		jmapScope := want == MailScope || want == CalendarsScope
+		if slices.Contains(m.ScopesSupported, want) || (jmapScope && slices.Contains(resourceScopes, want)) {
 			s = append(s, want)
 		}
 	}

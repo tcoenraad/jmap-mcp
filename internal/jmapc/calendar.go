@@ -1,0 +1,121 @@
+package jmapc
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/mikluko/jmap"
+)
+
+// CapCalendars is the JMAP for Calendars capability (draft-ietf-jmap-calendars).
+// The mikluko/jmap module has no calendar types, so the methods this project uses are defined here.
+const CapCalendars jmap.URI = "urn:ietf:params:jmap:calendars"
+
+func init() {
+	jmap.RegisterMethod("Calendar/get", func() jmap.MethodResponse { return &CalendarGetResponse{} })
+	jmap.RegisterMethod("CalendarEvent/get", func() jmap.MethodResponse { return &CalendarEventGetResponse{} })
+	jmap.RegisterMethod("CalendarEvent/query", func() jmap.MethodResponse { return &CalendarEventQueryResponse{} })
+}
+
+// CalendarAccount returns the primary calendars account id, falling back to the mail account.
+func (c *Client) CalendarAccount(ctx context.Context) (jmap.ID, error) {
+	s, err := c.Session(ctx)
+	if err != nil {
+		return "", err
+	}
+	if id, ok := s.PrimaryAccounts[CapCalendars]; ok {
+		return id, nil
+	}
+	return c.MailAccount(ctx)
+}
+
+// Calendar is the subset of a JMAP Calendar this project reads.
+type Calendar struct {
+	ID          jmap.ID         `json:"id"`
+	Name        string          `json:"name"`
+	Description *string         `json:"description,omitempty"`
+	Color       *string         `json:"color,omitempty"`
+	TimeZone    *string         `json:"timeZone,omitempty"`
+	IsDefault   bool            `json:"isDefault,omitempty"`
+	IsVisible   bool            `json:"isVisible,omitempty"`
+	MyRights    *CalendarRights `json:"myRights,omitempty"`
+}
+
+// CalendarRights are the rights of the user on a calendar.
+type CalendarRights struct {
+	MayReadItems bool `json:"mayReadItems"`
+	MayWriteAll  bool `json:"mayWriteAll"`
+	MayWriteOwn  bool `json:"mayWriteOwn"`
+	MayRSVP      bool `json:"mayRSVP"`
+}
+
+// CalendarGet is Calendar/get.
+type CalendarGet struct {
+	Account jmap.ID   `json:"accountId"`
+	IDs     []jmap.ID `json:"ids,omitempty"`
+}
+
+func (m *CalendarGet) Name() string         { return "Calendar/get" }
+func (m *CalendarGet) Requires() []jmap.URI { return []jmap.URI{CapCalendars} }
+
+// CalendarGetResponse is the response to Calendar/get.
+type CalendarGetResponse struct {
+	List     []*Calendar `json:"list"`
+	NotFound []jmap.ID   `json:"notFound"`
+}
+
+// CalendarEventFilter is a CalendarEvent/query FilterCondition.
+// After and Before are UTCDate or, with the query's TimeZone, LocalDateTime values.
+type CalendarEventFilter struct {
+	InCalendar jmap.ID `json:"inCalendar,omitempty"`
+	After      string  `json:"after,omitempty"`
+	Before     string  `json:"before,omitempty"`
+	Text       string  `json:"text,omitempty"`
+}
+
+// CalendarEventSort is a CalendarEvent/query comparator.
+type CalendarEventSort struct {
+	Property    string `json:"property"`
+	IsAscending bool   `json:"isAscending"`
+}
+
+// CalendarEventQuery is CalendarEvent/query.
+type CalendarEventQuery struct {
+	Account           jmap.ID              `json:"accountId"`
+	Filter            *CalendarEventFilter `json:"filter,omitempty"`
+	Sort              []*CalendarEventSort `json:"sort,omitempty"`
+	Position          int64                `json:"position,omitempty"`
+	Limit             uint64               `json:"limit,omitempty"`
+	CalculateTotal    bool                 `json:"calculateTotal,omitempty"`
+	ExpandRecurrences bool                 `json:"expandRecurrences,omitempty"`
+	TimeZone          string               `json:"timeZone,omitempty"`
+}
+
+func (m *CalendarEventQuery) Name() string         { return "CalendarEvent/query" }
+func (m *CalendarEventQuery) Requires() []jmap.URI { return []jmap.URI{CapCalendars} }
+
+// CalendarEventQueryResponse is the response to CalendarEvent/query.
+type CalendarEventQueryResponse struct {
+	IDs      []jmap.ID `json:"ids"`
+	Position int64     `json:"position"`
+	Total    *uint64   `json:"total,omitempty"`
+}
+
+// CalendarEventGet is CalendarEvent/get. The ids may come from a previous query.
+type CalendarEventGet struct {
+	Account    jmap.ID               `json:"accountId"`
+	IDs        []jmap.ID             `json:"ids,omitempty"`
+	IDsRef     *jmap.ResultReference `json:"#ids,omitempty"`
+	Properties []string              `json:"properties,omitempty"`
+	TimeZone   string                `json:"timeZone,omitempty"`
+}
+
+func (m *CalendarEventGet) Name() string         { return "CalendarEvent/get" }
+func (m *CalendarEventGet) Requires() []jmap.URI { return []jmap.URI{CapCalendars} }
+
+// CalendarEventGetResponse is the response to CalendarEvent/get.
+// Events stay raw JSCalendar objects, whose properties vary between servers and draft revisions.
+type CalendarEventGetResponse struct {
+	List     []map[string]json.RawMessage `json:"list"`
+	NotFound []jmap.ID                    `json:"notFound"`
+}

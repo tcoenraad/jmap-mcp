@@ -55,6 +55,7 @@ converted to text and truncated with an explicit flag.
 | `send_email` | Sends a draft, or composes and sends. Disabled unless `--enable-send`; every message is confirmed by the user. |
 | `vacation_response` | Read or change the out-of-office reply (changes are confirmed). Registered when the server announces it. |
 | `sieve_scripts` | List, read, write, activate, deactivate, delete filtering rules ([RFC 9661](https://www.rfc-editor.org/rfc/rfc9661)); changes are confirmed. Registered when announced. |
+| `calendar_events` | Read calendars ([JMAP for Calendars](https://datatracker.ietf.org/doc/draft-ietf-jmap-calendars/)): events in a time range with recurrences expanded, one event's details (participants, replies, meeting links, reminders) or the list of calendars. Read-only. Registered when the account grants calendars. |
 
 The resource `jmap-mcp://status` describes the connected accounts, the discovered servers and the
 capabilities they announce.
@@ -257,12 +258,12 @@ provider must be under the same registrable domain as the JMAP host (`mail.examp
 `auth.example.com`).
 
 **Scopes and audience.** jmap-mcp requests `openid`, `email` and `offline_access` when the provider
-advertises them, and the JMAP mail scope when the provider or the JMAP host's RFC 9728 metadata
-advertises it. When that metadata names a `resource` on the JMAP host's own origin, jmap-mcp sends
+advertises them, and the JMAP mail and calendars scopes when the provider or the JMAP host's RFC 9728
+metadata advertises them. When that metadata names a `resource` on the JMAP host's own origin, jmap-mcp sends
 it as the [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) resource indicator in the authorization,
 device and token requests. A provider supporting resource indicators (for example Pocket ID with an
 API for the JMAP server) then issues a token whose audience is the JMAP server and which carries only
-the mail scope granted to jmap-mcp, so jmap-mcp can have its own client instead of reusing the JMAP
+the mail and calendars scopes granted to jmap-mcp, so jmap-mcp can have its own client instead of reusing the JMAP
 server's web client. The JMAP server finds the account from the `email` claim (`claimUsername: email`
 in Stalwart). The access token must carry an audience the JMAP server expects (`requireAudience` in
 Stalwart): the resource, or else the client ID the JMAP server is configured for, otherwise the
