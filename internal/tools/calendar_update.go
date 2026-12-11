@@ -346,7 +346,7 @@ func (s *Server) updateEvent(ctx context.Context, req *mcp.CallToolRequest, in u
 		msg += "\nThe server emails this to: " + strings.Join(notify, ", ")
 	}
 	if len(notify) > 0 {
-		if res, err := confirmOrArg(ctx, d, "confirm_update_event", msg, in.Confirm, "Emailing event changes"); err != nil || res != nil {
+		if res, err := s.confirmOutgoing(ctx, d, "confirm_update_event", msg, in.Confirm, "Emailing event changes"); err != nil || res != nil {
 			return res, err
 		}
 	}
@@ -615,7 +615,7 @@ func (s *Server) deleteEvents(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 	msg := fmt.Sprintf("Delete from %s? This cannot be undone.\n%s", cc.acct.Email, strings.Join(lines, "\n"))
 	if len(notify) > 0 {
-		if res, err := confirmOrArg(ctx, d, "confirm_delete_events", msg, in.Confirm, "Emailing cancellations or declines"); err != nil || res != nil {
+		if res, err := s.confirmOutgoing(ctx, d, "confirm_delete_events", msg, in.Confirm, "Emailing cancellations or declines"); err != nil || res != nil {
 			return res, err
 		}
 	}

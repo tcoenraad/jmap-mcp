@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format follows
 - Confirmations are a plain accept or decline, without a checkbox. Calendar changes are confirmed
   by the bridge only when the server will email someone; other changes rely on the client's own
   approval of write tools.
+- `--client-approval` (`JMAP_MCP_CLIENT_APPROVAL`): the client's approval of a tool call is enough to
+  send and to email calendar changes, as with a mail app's Send button; permanent deletion, filtering
+  rules and the out-of-office reply are still confirmed by the bridge.
 
 ### Fixed
 
