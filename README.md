@@ -47,20 +47,21 @@ converted to text and truncated with an explicit flag.
 | `get_email` | Headers, plain-text body (HTML converted when there is no text part), attachment list. `max_body_length`. |
 | `get_thread` | A conversation in order, as summaries or full messages. |
 | `get_attachment` | Text and small images inline; otherwise a signed URL valid 15 minutes (HTTP mode) or a private temporary file (local mode). |
-| `update_emails` | Read, unread, flagged, unflagged. |
+| `update_emails` | Read, unread, flagged, unflagged, and categories (keywords) added or removed. |
 | `move_emails` | Move to a mailbox given by id, role or name. |
 | `create_folder` | Create a folder, at the top level or inside a parent given by id, role or name. |
 | `delete_emails` | Trash by default; `permanent` destroys after the user's confirmation. |
-| `create_draft` | New message or reply: In-Reply-To, References, `Re:` subject, quote, reply-all recipients, attachments uploaded over JMAP. |
-| `send_email` | Sends a draft, or composes and sends. Disabled unless `--enable-send`; every message is confirmed by the user. |
+| `create_draft` | New message, reply (In-Reply-To, References, `Re:` subject, quote, reply-all recipients) or forward (`Fwd:` subject, the original message and its attachments); attachments uploaded over JMAP. |
+| `send_email` | Sends a draft, or composes and sends (also replies and forwards), now or later (`send_at`, SMTP FUTURERELEASE). Disabled unless `--enable-send`; every message is confirmed by the user, or by the client's approval with `--client-approval`. |
 | `vacation_response` | Read or change the out-of-office reply (changes are confirmed). Registered when the server announces it. |
 | `sieve_scripts` | List, read, write, activate, deactivate, delete filtering rules ([RFC 9661](https://www.rfc-editor.org/rfc/rfc9661)); changes are confirmed. Registered when announced. |
 | `list_calendars` | Calendars with id, name, color, time zone, default, hidden and read-only flags ([JMAP for Calendars](https://datatracker.ietf.org/doc/draft-ietf-jmap-calendars/)). Registered when the account grants calendars, like the other event tools. |
 | `search_events` | Events in a time range (default the next 7 days) by text or calendar, recurrences expanded, sorted by start, with pagination. |
 | `get_event` | One event or occurrence: description, locations, meeting links, organizer, participants and replies, recurrence, reminders. |
-| `create_event` | Create an event (time zone, all-day, location, reminder, repetition, optional invitees) after the user confirms; only invitees are emailed, by the server. |
-| `update_event` | Change an event or one occurrence, invite or uninvite people, or reply to an invitation (accepted, tentative, declined); confirmed, and the confirmation names who the server emails. Only the organizer changes events with other participants. |
+| `create_event` | Create an event (time zone, all-day, location, reminder, repetition, show as busy, free or tentative, categories, private, optional invitees). Only invitees are emailed, by the server, after the user confirms. |
+| `update_event` | Change an event, one occurrence, or an occurrence and all following ones (the series is split), invite or uninvite people, or reply to an invitation (accepted, tentative, declined) with an optional comment. Changes that email someone are confirmed and name the recipients. Only the organizer changes events with other participants. |
 | `delete_events` | Delete events or single occurrences after confirmation; participants get a cancellation, or the organizer a decline. |
+| `find_free_time` | Free slots for the user and other people on the same server within working hours, from their busy periods (never event details), like a scheduling assistant. Registered when the server announces availability. |
 
 The resource `jmap-mcp://status` describes the connected accounts, the discovered servers and the
 capabilities they announce.
