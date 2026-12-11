@@ -145,7 +145,7 @@ func (s *Server) listCalendars(ctx context.Context, req *mcp.CallToolRequest, in
 // eventSummaryProperties are the CalendarEvent properties a search reads.
 var eventSummaryProperties = []string{
 	"id", "baseEventId", "recurrenceId", "calendarIds", "title", "start", "timeZone", "duration", "showWithoutTime",
-	"utcStart", "utcEnd", "locations", "status", "recurrenceRule", "recurrenceRules",
+	"utcStart", "utcEnd", "locations", "status", "freeBusyStatus", "keywords", "recurrenceRule", "recurrenceRules",
 }
 
 // eventDetailProperties are the CalendarEvent properties a get reads. utcStart, utcEnd and baseEventId
@@ -346,6 +346,8 @@ type eventView struct {
 	Location    string   `json:"location,omitempty"`
 	Calendars   []string `json:"calendars,omitempty"`
 	Status      string   `json:"status,omitempty"`
+	ShowAs      string   `json:"show_as,omitempty"`
+	Categories  []string `json:"categories,omitempty"`
 	Recurring   bool     `json:"recurring,omitempty"`
 }
 
@@ -364,6 +366,8 @@ func newEventView(raw map[string]json.RawMessage, calNames map[string]string) *e
 		UTCEnd          string                `json:"utcEnd"`
 		Locations       map[string]jsLocation `json:"locations"`
 		Status          string                `json:"status"`
+		FreeBusyStatus  string                `json:"freeBusyStatus"`
+		Keywords        map[string]bool       `json:"keywords"`
 		RecurrenceRule  json.RawMessage       `json:"recurrenceRule"`
 		RecurrenceRules json.RawMessage       `json:"recurrenceRules"`
 	}
@@ -377,6 +381,13 @@ func newEventView(raw map[string]json.RawMessage, calNames map[string]string) *e
 	if v.Status == "confirmed" {
 		v.Status = ""
 	}
+	switch {
+	case e.FreeBusyStatus == "free":
+		v.ShowAs = "free"
+	case e.Status == "tentative":
+		v.ShowAs = "tentative"
+	}
+	v.Categories = trueKeys(e.Keywords)
 	var locs []string
 	for _, k := range sortedKeys(e.Locations) {
 		if n := strings.TrimSpace(e.Locations[k].Name); n != "" {

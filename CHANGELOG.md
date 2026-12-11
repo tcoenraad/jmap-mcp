@@ -29,6 +29,12 @@ All notable changes to this project are documented here. The format follows
 - `--client-approval` (`JMAP_MCP_CLIENT_APPROVAL`): the client's approval of a tool call is enough to
   send and to email calendar changes, as with a mail app's Send button; permanent deletion, filtering
   rules and the out-of-office reply are still confirmed by the bridge.
+- Forwarding (`forward_email_id` in `create_draft` and `send_email`) with the original attachments,
+  scheduled sending (`send_at`, SMTP FUTURERELEASE), and email categories: `add_categories` and
+  `remove_categories` in `update_emails`, a `category` filter in `search_emails`.
+- Calendars: `find_free_time` from the server's availability (JMAP principals), `scope:
+  this_and_following` in `update_event` to split a series like mail apps do, `show_as`,
+  `categories` and `private` on events, and `reply_comment` with a reply to an invitation.
 
 ### Fixed
 

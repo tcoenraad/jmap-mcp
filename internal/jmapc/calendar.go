@@ -171,3 +171,56 @@ func (m *ParticipantIdentityGet) Requires() []jmap.URI { return []jmap.URI{CapCa
 type ParticipantIdentityGetResponse struct {
 	List []*ParticipantIdentity `json:"list"`
 }
+
+// Principal capabilities (RFC 9670 and the availability extension of JMAP for Calendars).
+const (
+	CapPrincipals   jmap.URI = "urn:ietf:params:jmap:principals"
+	CapAvailability jmap.URI = "urn:ietf:params:jmap:principals:availability"
+)
+
+func init() {
+	jmap.RegisterMethod("Principal/query", func() jmap.MethodResponse { return &PrincipalQueryResponse{} })
+	jmap.RegisterMethod("Principal/getAvailability", func() jmap.MethodResponse { return &AvailabilityResponse{} })
+}
+
+// PrincipalQuery is Principal/query by email address.
+type PrincipalQuery struct {
+	Account jmap.ID          `json:"accountId"`
+	Filter  *PrincipalFilter `json:"filter,omitempty"`
+}
+
+// PrincipalFilter is a Principal/query FilterCondition.
+type PrincipalFilter struct {
+	Email string `json:"email,omitempty"`
+}
+
+func (m *PrincipalQuery) Name() string         { return "Principal/query" }
+func (m *PrincipalQuery) Requires() []jmap.URI { return []jmap.URI{CapPrincipals} }
+
+// PrincipalQueryResponse is the response to Principal/query.
+type PrincipalQueryResponse struct {
+	IDs []jmap.ID `json:"ids"`
+}
+
+// GetAvailability is Principal/getAvailability.
+type GetAvailability struct {
+	Account  jmap.ID `json:"accountId"`
+	ID       jmap.ID `json:"id"`
+	UTCStart string  `json:"utcStart"`
+	UTCEnd   string  `json:"utcEnd"`
+}
+
+func (m *GetAvailability) Name() string         { return "Principal/getAvailability" }
+func (m *GetAvailability) Requires() []jmap.URI { return []jmap.URI{CapPrincipals, CapAvailability} }
+
+// AvailabilityResponse lists the busy periods of a principal.
+type AvailabilityResponse struct {
+	List []*BusyPeriod `json:"list"`
+}
+
+// BusyPeriod is a busy time range; BusyStatus is confirmed, tentative or unavailable.
+type BusyPeriod struct {
+	UTCStart   string `json:"utcStart"`
+	UTCEnd     string `json:"utcEnd"`
+	BusyStatus string `json:"busyStatus"`
+}

@@ -96,7 +96,7 @@ func (s *Server) registerReadTools() {
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "search_emails",
-		Description: "Search emails by text, sender, recipient, subject, mailbox, date range, unread or flagged state, attachments and size. " +
+		Description: "Search emails by text, sender, recipient, subject, mailbox, date range, unread or flagged state, category, attachments and size. " +
 			"Returns compact summaries (id, thread, date, from, subject, preview, flags, attachment count) with pagination." + untrusted,
 		Annotations: readOnly("Search emails"),
 	}, handler(s.searchEmails))
@@ -163,6 +163,7 @@ type searchInput struct {
 	Before        string `json:"before,omitempty" jsonschema:"received before this date (YYYY-MM-DD or RFC 3339)"`
 	Unread        *bool  `json:"unread,omitempty" jsonschema:"true for unread emails only, false for read emails only"`
 	Flagged       *bool  `json:"flagged,omitempty" jsonschema:"true for flagged emails only, false for unflagged only"`
+	Category      string `json:"category,omitempty" jsonschema:"only emails with this category"`
 	HasAttachment bool   `json:"has_attachment,omitempty" jsonschema:"only emails with attachments"`
 	MinSize       uint64 `json:"min_size,omitempty" jsonschema:"minimum size in bytes"`
 	MaxSize       uint64 `json:"max_size,omitempty" jsonschema:"maximum size in bytes"`
@@ -241,6 +242,13 @@ func (s *Server) searchEmails(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 	keyword("$seen", in.Unread, true)
 	keyword("$flagged", in.Flagged, false)
+	if in.Category != "" {
+		kw, err := categoryKeyword(in.Category)
+		if err != nil {
+			return nil, err
+		}
+		conds = append(conds, &email.FilterCondition{HasKeyword: kw})
+	}
 	var filter email.Filter = cond
 	if len(conds) > 1 {
 		filter = &email.FilterOperator{Operator: jmap.OperatorAND, Conditions: conds}

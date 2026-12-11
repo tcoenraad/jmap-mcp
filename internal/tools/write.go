@@ -12,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mikluko/jmap"
@@ -31,7 +32,7 @@ const maxIDs = 200
 func (s *Server) registerWriteTools() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name:        "update_emails",
-		Description: "Mark emails as read or unread, flagged or unflagged.",
+		Description: "Mark emails as read or unread, flagged or unflagged, and add or remove categories.",
 		Annotations: &mcp.ToolAnnotations{Title: "Update flags", IdempotentHint: true, DestructiveHint: ptr(false)},
 	}, handler(s.updateEmails))
 
@@ -56,17 +57,34 @@ func (s *Server) registerWriteTools() {
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "create_draft",
-		Description: "Create a draft in the Drafts mailbox: a new message, or a reply (reply_to_email_id) with correct In-Reply-To, References, " +
-			"Re: subject, quoted text and, with reply_all, the other recipients. Attachments are uploaded to the mail server. Nothing is sent.",
+		Description: "Create a draft in the Drafts mailbox: a new message, a reply (reply_to_email_id) with correct In-Reply-To, References, " +
+			"Re: subject, quoted text and, with reply_all, the other recipients, or a forward (forward_email_id) with Fwd: subject, the original message " +
+			"and its attachments. Attachments are uploaded to the mail server. Nothing is sent.",
 		Annotations: &mcp.ToolAnnotations{Title: "Create draft", DestructiveHint: ptr(false)},
 	}, handler(s.createDraft))
 }
 
 type updateInput struct {
-	Account string   `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
-	IDs     []string `json:"ids" jsonschema:"email ids"`
-	Read    *bool    `json:"read,omitempty" jsonschema:"true to mark as read, false to mark as unread"`
-	Flagged *bool    `json:"flagged,omitempty" jsonschema:"true to flag, false to unflag"`
+	Account          string   `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
+	IDs              []string `json:"ids" jsonschema:"email ids"`
+	Read             *bool    `json:"read,omitempty" jsonschema:"true to mark as read, false to mark as unread"`
+	Flagged          *bool    `json:"flagged,omitempty" jsonschema:"true to flag, false to unflag"`
+	AddCategories    []string `json:"add_categories,omitempty" jsonschema:"categories (keywords) to add, without spaces"`
+	RemoveCategories []string `json:"remove_categories,omitempty" jsonschema:"categories to remove"`
+}
+
+// categoryKeyword checks that a category can be a JMAP keyword (an IMAP atom).
+func categoryKeyword(c string) (string, error) {
+	c = strings.TrimSpace(c)
+	if c == "" || strings.HasPrefix(c, "$") || len(c) > 64 || strings.ContainsAny(c, " ()]{%*\"\\\t") {
+		return "", fmt.Errorf("invalid category %q: use letters, digits, - or _, without spaces or $", c)
+	}
+	for _, r := range c {
+		if r < 0x21 || r > 0x7e {
+			return "", fmt.Errorf("invalid category %q: use letters, digits, - or _ (ASCII only)", c)
+		}
+	}
+	return c, nil
 }
 
 func checkIDs(ids []string) error {
@@ -120,8 +138,20 @@ func (s *Server) updateEmails(ctx context.Context, req *mcp.CallToolRequest, in 
 	if in.Flagged != nil {
 		patch["keywords/$flagged"] = keyword(*in.Flagged)
 	}
+	for _, list := range []struct {
+		names []string
+		set   bool
+	}{{in.AddCategories, true}, {in.RemoveCategories, false}} {
+		for _, c := range list.names {
+			kw, err := categoryKeyword(c)
+			if err != nil {
+				return nil, err
+			}
+			patch["keywords/"+kw] = keyword(list.set)
+		}
+	}
 	if len(patch) == 0 {
-		return nil, errors.New("set read and/or flagged")
+		return nil, errors.New("set read, flagged or categories")
 	}
 	m, res, err := s.mail(ctx, newDialog(req), in.Account)
 	if err != nil || res != nil {
@@ -334,6 +364,7 @@ type draftInput struct {
 	ReplyTo     string            `json:"reply_to_email_id,omitempty" jsonschema:"id of the email this message answers"`
 	ReplyAll    bool              `json:"reply_all,omitempty" jsonschema:"with reply_to_email_id, also address the other original recipients"`
 	NoQuote     bool              `json:"no_quote,omitempty" jsonschema:"with reply_to_email_id, do not quote the original message"`
+	Forward     string            `json:"forward_email_id,omitempty" jsonschema:"id of the email to forward, with its attachments"`
 	Attachments []attachmentInput `json:"attachments,omitempty" jsonschema:"files to attach"`
 }
 
@@ -446,6 +477,31 @@ func quote(orig *email.Email) string {
 	return b.String()
 }
 
+// forwardedText is the forwarded message's header block and text, as mail apps show it.
+func forwardedText(orig *email.Email) string {
+	text, _, _ := mailview.BodyText(orig)
+	text, _ = mailview.Truncate(text, 20000)
+	var b strings.Builder
+	b.WriteString("---------- Forwarded message ---------\n")
+	if len(orig.From) > 0 {
+		fmt.Fprintf(&b, "From: %s\n", mailview.Address(orig.From[0]))
+	}
+	if orig.SentAt != nil {
+		fmt.Fprintf(&b, "Date: %s\n", orig.SentAt.UTC().Format("Mon, 2 Jan 2006 15:04 MST"))
+	} else if orig.ReceivedAt != nil {
+		fmt.Fprintf(&b, "Date: %s\n", orig.ReceivedAt.UTC().Format("Mon, 2 Jan 2006 15:04 MST"))
+	}
+	fmt.Fprintf(&b, "Subject: %s\n", orig.Subject)
+	if len(orig.To) > 0 {
+		fmt.Fprintf(&b, "To: %s\n", strings.Join(mailview.Addresses(orig.To), ", "))
+	}
+	if len(orig.CC) > 0 {
+		fmt.Fprintf(&b, "Cc: %s\n", strings.Join(mailview.Addresses(orig.CC), ", "))
+	}
+	b.WriteString("\n" + strings.TrimRight(text, "\n") + "\n")
+	return b.String()
+}
+
 // composed is a message ready to be created, with what the confirmation shows.
 type composed struct {
 	email     *email.Email
@@ -463,6 +519,10 @@ const confirmBodyMax = 10000
 func (c *composed) attachmentList() string {
 	var parts []string
 	for _, p := range c.email.Attachments {
+		if p.Size == 0 {
+			parts = append(parts, p.Name)
+			continue
+		}
 		parts = append(parts, fmt.Sprintf("%s (%d bytes)", p.Name, p.Size))
 	}
 	for _, a := range c.pending {
@@ -507,6 +567,29 @@ func (s *Server) compose(ctx context.Context, d *dialog, m *mailContext, in draf
 	}
 	subject, body := in.Subject, in.Body
 	e := &email.Email{Keywords: map[string]bool{"$draft": true, "$seen": true}}
+	if in.ReplyTo != "" && in.Forward != "" {
+		return nil, nil, errors.New("give reply_to_email_id or forward_email_id, not both")
+	}
+	var forwarded []*email.BodyPart
+	if in.Forward != "" {
+		es, err := m.fetchFull(ctx, []jmap.ID{jmap.ID(in.Forward)}, 20000)
+		if err != nil {
+			return nil, nil, err
+		}
+		fwd := es[0]
+		if subject == "" {
+			subject = fwd.Subject
+			if l := strings.ToLower(subject); !strings.HasPrefix(l, "fwd:") && !strings.HasPrefix(l, "fw:") {
+				subject = "Fwd: " + subject
+			}
+		}
+		body = strings.TrimRight(body, "\n") + "\n\n" + forwardedText(fwd)
+		for _, p := range fwd.Attachments {
+			if p.BlobID != "" {
+				forwarded = append(forwarded, &email.BodyPart{BlobID: p.BlobID, Type: p.Type, Name: p.Name, Disposition: "attachment"})
+			}
+		}
+	}
 	var orig *email.Email
 	if in.ReplyTo != "" {
 		es, err := m.fetchFull(ctx, []jmap.ID{jmap.ID(in.ReplyTo)}, 20000)
@@ -557,7 +640,7 @@ func (s *Server) compose(ctx context.Context, d *dialog, m *mailContext, in draf
 	to = dedupe(to)
 	cc = dedupe(cc, to)
 	bcc = dedupe(append(bcc, id.Bcc...), to, cc)
-	if len(to)+len(cc)+len(bcc) == 0 && orig == nil && in.Subject == "" && in.Body == "" {
+	if len(to)+len(cc)+len(bcc) == 0 && orig == nil && in.Forward == "" && in.Subject == "" && in.Body == "" {
 		return nil, nil, errors.New("the message is empty: give at least recipients, a subject or a body")
 	}
 	if id.TextSignature != "" && !strings.Contains(body, id.TextSignature) {
@@ -581,6 +664,7 @@ func (s *Server) compose(ctx context.Context, d *dialog, m *mailContext, in draf
 	e.To, e.CC, e.BCC, e.Subject, e.SentAt = to, cc, bcc, subject, &now
 	e.TextBody = []*email.BodyPart{{PartID: "body", Type: "text/plain"}}
 	e.BodyValues = map[string]*email.BodyValue{"body": {Value: body}}
+	e.Attachments = forwarded
 	for _, a := range in.Attachments {
 		if a.Name == "" {
 			return nil, nil, errors.New("attachment name is required")
@@ -667,6 +751,8 @@ func (s *Server) registerSend() {
 type sendInput struct {
 	Account     string            `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
 	DraftID     string            `json:"draft_id,omitempty" jsonschema:"id of an existing draft to send; when set, the composition fields are ignored"`
+	SendAt      string            `json:"send_at,omitempty" jsonschema:"send later: RFC 3339, or local YYYY-MM-DDTHH:MM with time_zone; at most 30 days ahead"`
+	TimeZone    string            `json:"time_zone,omitempty" jsonschema:"IANA time zone of send_at without an offset, e.g. Europe/Amsterdam"`
 	Identity    string            `json:"identity,omitempty" jsonschema:"sender identity id or email address (see list_identities)"`
 	To          []string          `json:"to,omitempty" jsonschema:"recipients, as address or Name <address>"`
 	Cc          []string          `json:"cc,omitempty" jsonschema:"copy recipients"`
@@ -676,6 +762,7 @@ type sendInput struct {
 	ReplyTo     string            `json:"reply_to_email_id,omitempty" jsonschema:"id of the email this message answers"`
 	ReplyAll    bool              `json:"reply_all,omitempty" jsonschema:"with reply_to_email_id, also address the other original recipients"`
 	NoQuote     bool              `json:"no_quote,omitempty" jsonschema:"with reply_to_email_id, do not quote the original message"`
+	Forward     string            `json:"forward_email_id,omitempty" jsonschema:"id of the email to forward, with its attachments"`
 	Attachments []attachmentInput `json:"attachments,omitempty" jsonschema:"files to attach"`
 	Confirm     bool              `json:"confirm,omitempty" jsonschema:"only when the client cannot ask the user itself: set it after the user explicitly approved this exact message"`
 }
@@ -695,7 +782,7 @@ func (s *Server) sendEmail(ctx context.Context, req *mcp.CallToolRequest, in sen
 		emailID = jmap.ID(in.DraftID)
 	} else {
 		c, res, err = s.compose(ctx, d, m, draftInput{Identity: in.Identity, To: in.To, Cc: in.Cc, Bcc: in.Bcc, Subject: in.Subject,
-			Body: in.Body, ReplyTo: in.ReplyTo, ReplyAll: in.ReplyAll, NoQuote: in.NoQuote, Attachments: in.Attachments})
+			Body: in.Body, ReplyTo: in.ReplyTo, ReplyAll: in.ReplyAll, NoQuote: in.NoQuote, Forward: in.Forward, Attachments: in.Attachments})
 		emailID = "#draft"
 	}
 	if err != nil || res != nil {
@@ -711,9 +798,17 @@ func (s *Server) sendEmail(ctx context.Context, req *mcp.CallToolRequest, in sen
 	if cut {
 		body += fmt.Sprintf("\n[… %d more characters]", utf8.RuneCountInString(c.body)-confirmBodyMax)
 	}
-	msg := fmt.Sprintf("Send this email from %s?\nTo: %s\nCc: %s\nBcc: %s\nSubject: %s\nAttachments: %s\n\n%s",
+	holdUntil, err := sendLater(in.SendAt, in.TimeZone, s.opts.Now())
+	if err != nil {
+		return nil, err
+	}
+	when := ""
+	if !holdUntil.IsZero() {
+		when = "\nSend at: " + holdUntil.Format("Mon 2 Jan 2006 15:04 MST")
+	}
+	msg := fmt.Sprintf("Send this email from %s?\nTo: %s\nCc: %s\nBcc: %s\nSubject: %s\nAttachments: %s%s\n\n%s",
 		mailview.Address(c.email.From[0]), strings.Join(mailview.Addresses(c.email.To), ", "), strings.Join(mailview.Addresses(c.email.CC), ", "),
-		strings.Join(mailview.Addresses(c.email.BCC), ", "), c.email.Subject, c.attachmentList(), body)
+		strings.Join(mailview.Addresses(c.email.BCC), ", "), c.email.Subject, c.attachmentList(), when, body)
 	if res, err := s.confirmOutgoing(ctx, d, "confirm_send", msg, in.Confirm, "Sending"); err != nil || res != nil {
 		return res, err
 	}
@@ -733,7 +828,7 @@ func (s *Server) sendEmail(ctx context.Context, req *mcp.CallToolRequest, in sen
 	}
 	sid := r.Invoke(&emailsubmission.Set{
 		Account:              m.id,
-		Create:               map[jmap.ID]*emailsubmission.EmailSubmission{"send": {IdentityID: c.identity.ID, EmailID: emailID}},
+		Create:               map[jmap.ID]*emailsubmission.EmailSubmission{"send": {IdentityID: c.identity.ID, EmailID: emailID, Envelope: holdEnvelope(c, holdUntil)}},
 		OnSuccessUpdateEmail: map[jmap.ID]jmap.Patch{"#send": after},
 	})
 	resp, err := m.c.Do(ctx, r)
@@ -757,8 +852,60 @@ func (s *Server) sendEmail(ctx context.Context, req *mcp.CallToolRequest, in sen
 	if err := jmapc.SetErrors(sub.NotCreated); err != nil {
 		return nil, fmt.Errorf("not sent: %w", err)
 	}
-	return text(map[string]any{"sent": true, "email_id": emailID, "submission_id": sub.Created["send"].ID,
-		"to": mailview.Addresses(c.email.To), "subject": c.email.Subject}), nil
+	out := map[string]any{"sent": true, "email_id": emailID, "submission_id": sub.Created["send"].ID,
+		"to": mailview.Addresses(c.email.To), "subject": c.email.Subject}
+	if !holdUntil.IsZero() {
+		out["scheduled_for"] = holdUntil.Format(time.RFC3339)
+	}
+	return text(out), nil
+}
+
+const maxSendDelay = 30 * 24 * time.Hour
+
+// sendLater parses send_at; the zero time means now.
+func sendLater(at, tz string, now time.Time) (time.Time, error) {
+	if at == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		if tz == "" {
+			return time.Time{}, errors.New("send_at without an offset needs time_zone")
+		}
+		loc, lerr := time.LoadLocation(tz)
+		if lerr != nil {
+			return time.Time{}, fmt.Errorf("unknown time zone %q", tz)
+		}
+		if t, err = time.ParseInLocation("2006-01-02T15:04", at, loc); err != nil {
+			if t, err = time.ParseInLocation("2006-01-02T15:04:05", at, loc); err != nil {
+				return time.Time{}, fmt.Errorf("invalid send_at %q: use RFC 3339 or YYYY-MM-DDTHH:MM", at)
+			}
+		}
+	} else if tz != "" {
+		if loc, lerr := time.LoadLocation(tz); lerr == nil {
+			t = t.In(loc)
+		}
+	}
+	switch {
+	case !t.After(now.Add(time.Minute)):
+		return time.Time{}, errors.New("send_at must be in the future")
+	case t.Sub(now) > maxSendDelay:
+		return time.Time{}, errors.New("send_at can be at most 30 days ahead")
+	}
+	return t, nil
+}
+
+// holdEnvelope asks the server to hold the message until a time (SMTP FUTURERELEASE, RFC 4865).
+func holdEnvelope(c *composed, until time.Time) *emailsubmission.Envelope {
+	if until.IsZero() {
+		return nil
+	}
+	env := &emailsubmission.Envelope{MailFrom: &emailsubmission.Address{Email: c.identity.Email,
+		Parameters: map[string]string{"HOLDUNTIL": until.UTC().Format("2006-01-02T15:04:05Z")}}}
+	for _, a := range append(append(slices.Clone(c.email.To), c.email.CC...), c.email.BCC...) {
+		env.RcptTo = append(env.RcptTo, &emailsubmission.Address{Email: a.Email})
+	}
+	return env
 }
 
 // loadDraft reads an existing draft and finds the identity matching its From address.

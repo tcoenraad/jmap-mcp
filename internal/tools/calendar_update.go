@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/mail"
 	"sort"
 	"strings"
@@ -39,23 +40,24 @@ func (s *Server) registerChangeEvents() {
 
 // eventState is what the change tools need to know about an existing event or occurrence.
 type eventState struct {
-	ID          string
-	BaseEventID string
-	Title       string
-	Start       string
-	TimeZone    string
-	Duration    string
-	AllDay      bool
-	Recurring   bool
-	UTCStart    string
-	Organizer   string // address without mailto:, empty when the event has no organizer
+	ID           string
+	BaseEventID  string
+	RecurrenceID string
+	Title        string
+	Start        string
+	TimeZone     string
+	Duration     string
+	AllDay       bool
+	Recurring    bool
+	UTCStart     string
+	Organizer    string // address without mailto:, empty when the event has no organizer
 	// Participants maps participant keys to their address.
 	Participants map[string]string
 	Statuses     map[string]string
 }
 
 var eventStateProperties = []string{
-	"id", "baseEventId", "title", "start", "timeZone", "duration", "showWithoutTime", "utcStart",
+	"id", "baseEventId", "recurrenceId", "title", "start", "timeZone", "duration", "showWithoutTime", "utcStart",
 	"recurrenceRule", "recurrenceRules", "participants", "organizerCalendarAddress",
 }
 
@@ -63,6 +65,7 @@ func parseEventState(raw map[string]json.RawMessage) *eventState {
 	var e struct {
 		ID              string  `json:"id"`
 		BaseEventID     *string `json:"baseEventId"`
+		RecurrenceID    *string `json:"recurrenceId"`
 		Title           string  `json:"title"`
 		Start           string  `json:"start"`
 		TimeZone        *string `json:"timeZone"`
@@ -80,7 +83,7 @@ func parseEventState(raw map[string]json.RawMessage) *eventState {
 	b, _ := json.Marshal(raw)
 	_ = json.Unmarshal(b, &e)
 	st := &eventState{
-		ID: e.ID, BaseEventID: deref(e.BaseEventID), Title: e.Title, Start: e.Start, TimeZone: deref(e.TimeZone),
+		ID: e.ID, BaseEventID: deref(e.BaseEventID), RecurrenceID: deref(e.RecurrenceID), Title: e.Title, Start: e.Start, TimeZone: deref(e.TimeZone),
 		Duration: e.Duration, AllDay: e.ShowWithoutTime, UTCStart: e.UTCStart, Organizer: address(e.Organizer),
 		Recurring:    present(raw["recurrenceRule"]) || present(raw["recurrenceRules"]),
 		Participants: map[string]string{}, Statuses: map[string]string{},
@@ -284,36 +287,45 @@ func (cc *calendarContext) loadEvents(ctx context.Context, ids []string) ([]*eve
 }
 
 type updateEventInput struct {
-	Account         string   `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
-	ID              string   `json:"id" jsonschema:"event id, or occurrence id to change only that occurrence"`
-	Title           *string  `json:"title,omitempty" jsonschema:"new title"`
-	Start           string   `json:"start,omitempty" jsonschema:"new start, as in create_event; the duration is kept unless end or duration is given"`
-	End             string   `json:"end,omitempty" jsonschema:"new end, as in create_event"`
-	Duration        string   `json:"duration,omitempty" jsonschema:"new ISO 8601 duration instead of end"`
-	AllDay          *bool    `json:"all_day,omitempty" jsonschema:"make the event all-day or timed; needs start"`
-	TimeZone        string   `json:"time_zone,omitempty" jsonschema:"IANA time zone of start and end; alone it keeps the clock time in the new zone"`
-	Location        *string  `json:"location,omitempty" jsonschema:"new place; empty string removes it"`
-	Description     *string  `json:"description,omitempty" jsonschema:"new notes; empty string removes them"`
-	ReminderMinutes *int     `json:"reminder_minutes,omitempty" jsonschema:"remind this many minutes before the start; -1 removes the reminders"`
-	Repeat          string   `json:"repeat,omitempty" jsonschema:"daily, weekly, monthly or yearly to set the repetition, none to remove it; not on an occurrence"`
-	RepeatInterval  int      `json:"repeat_interval,omitempty" jsonschema:"with repeat: every n days, weeks, months or years"`
-	RepeatCount     int      `json:"repeat_count,omitempty" jsonschema:"with repeat: number of occurrences"`
-	RepeatUntil     string   `json:"repeat_until,omitempty" jsonschema:"with repeat: last day (YYYY-MM-DD), included"`
-	Invite          []string `json:"invite,omitempty" jsonschema:"email addresses to invite; the server emails them an invitation"`
-	Uninvite        []string `json:"uninvite,omitempty" jsonschema:"email addresses to remove; the server emails them a cancellation"`
-	Reply           string   `json:"reply,omitempty" jsonschema:"answer an invitation: accepted, tentative or declined; emails the organizer; not with other changes"`
-	Confirm         bool     `json:"confirm,omitempty" jsonschema:"when the change emails anyone, only if the client cannot ask the user itself: set it after the user explicitly approved it"`
+	Account         string    `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
+	ID              string    `json:"id" jsonschema:"event id (whole series), or occurrence id to change only that occurrence"`
+	Scope           string    `json:"scope,omitempty" jsonschema:"with an occurrence id: this (default) or this_and_following, which ends the series before it and starts a new series with the change"`
+	Title           *string   `json:"title,omitempty" jsonschema:"new title"`
+	Start           string    `json:"start,omitempty" jsonschema:"new start, as in create_event; the duration is kept unless end or duration is given"`
+	End             string    `json:"end,omitempty" jsonschema:"new end, as in create_event"`
+	Duration        string    `json:"duration,omitempty" jsonschema:"new ISO 8601 duration instead of end"`
+	AllDay          *bool     `json:"all_day,omitempty" jsonschema:"make the event all-day or timed; needs start"`
+	TimeZone        string    `json:"time_zone,omitempty" jsonschema:"IANA time zone of start and end; alone it keeps the clock time in the new zone"`
+	Location        *string   `json:"location,omitempty" jsonschema:"new place; empty string removes it"`
+	Description     *string   `json:"description,omitempty" jsonschema:"new notes; empty string removes them"`
+	ReminderMinutes *int      `json:"reminder_minutes,omitempty" jsonschema:"remind this many minutes before the start; -1 removes the reminders"`
+	Repeat          string    `json:"repeat,omitempty" jsonschema:"daily, weekly, monthly or yearly to set the repetition, none to remove it; not on an occurrence"`
+	RepeatInterval  int       `json:"repeat_interval,omitempty" jsonschema:"with repeat: every n days, weeks, months or years"`
+	RepeatCount     int       `json:"repeat_count,omitempty" jsonschema:"with repeat: number of occurrences"`
+	RepeatUntil     string    `json:"repeat_until,omitempty" jsonschema:"with repeat: last day (YYYY-MM-DD), included"`
+	ShowAs          string    `json:"show_as,omitempty" jsonschema:"busy, free or tentative"`
+	Categories      *[]string `json:"categories,omitempty" jsonschema:"replace the categories; an empty list removes them"`
+	Private         *bool     `json:"private,omitempty" jsonschema:"true to mark the event private, false to make it normal again"`
+	Invite          []string  `json:"invite,omitempty" jsonschema:"email addresses to invite; the server emails them an invitation"`
+	Uninvite        []string  `json:"uninvite,omitempty" jsonschema:"email addresses to remove; the server emails them a cancellation"`
+	Reply           string    `json:"reply,omitempty" jsonschema:"answer an invitation: accepted, tentative or declined; emails the organizer; not with other changes"`
+	ReplyComment    string    `json:"reply_comment,omitempty" jsonschema:"with reply: a note for the organizer, e.g. to propose another time"`
+	Confirm         bool      `json:"confirm,omitempty" jsonschema:"when the change emails anyone, only if the client cannot ask the user itself: set it after the user explicitly approved it"`
 }
 
 func (in *updateEventInput) changesEvent() bool {
 	return in.Title != nil || in.Start != "" || in.End != "" || in.Duration != "" || in.AllDay != nil || in.TimeZone != "" ||
 		in.Location != nil || in.Description != nil || in.ReminderMinutes != nil || in.Repeat != "" ||
-		in.RepeatInterval != 0 || in.RepeatCount != 0 || in.RepeatUntil != "" || len(in.Invite) > 0 || len(in.Uninvite) > 0
+		in.RepeatInterval != 0 || in.RepeatCount != 0 || in.RepeatUntil != "" || len(in.Invite) > 0 || len(in.Uninvite) > 0 ||
+		in.ShowAs != "" || in.Categories != nil || in.Private != nil
 }
 
 func (s *Server) updateEvent(ctx context.Context, req *mcp.CallToolRequest, in updateEventInput) (*mcp.CallToolResult, error) {
 	if in.ID == "" {
 		return nil, errors.New("id is required")
+	}
+	if in.ReplyComment != "" && in.Reply == "" {
+		return nil, errors.New("reply_comment needs reply")
 	}
 	if in.Reply != "" && in.changesEvent() {
 		return nil, errors.New("reply answers an invitation and cannot be combined with other changes")
@@ -331,12 +343,25 @@ func (s *Server) updateEvent(ctx context.Context, req *mcp.CallToolRequest, in u
 		return nil, err
 	}
 	st := states[0]
+	switch strings.ToLower(in.Scope) {
+	case "", "this":
+	case "this_and_following", "following":
+		return s.splitSeries(ctx, d, cc, st, ids, cals, &in)
+	default:
+		return nil, fmt.Errorf("invalid scope %q: use this or this_and_following", in.Scope)
+	}
+	return s.applyUpdate(ctx, d, cc, st, ids, cals, &in)
+}
+
+// applyUpdate changes one event, series or occurrence, or replies to it.
+func (s *Server) applyUpdate(ctx context.Context, d *dialog, cc *calendarContext, st *eventState, ids *myIdentities, cals []*jmapc.Calendar, in *updateEventInput) (*mcp.CallToolResult, error) {
+	var err error
 	var patch map[string]any
 	var lines, notify []string
 	if in.Reply != "" {
-		patch, lines, notify, err = replyPatch(st, ids, in.Reply)
+		patch, lines, notify, err = replyPatch(st, ids, in.Reply, in.ReplyComment)
 	} else {
-		patch, lines, notify, err = changePatch(st, ids, &in)
+		patch, lines, notify, err = changePatch(st, ids, in)
 	}
 	if err != nil {
 		return nil, err
@@ -378,7 +403,7 @@ func (s *Server) updateEvent(ctx context.Context, req *mcp.CallToolRequest, in u
 var replies = map[string]string{"accepted": "accepted", "accept": "accepted", "yes": "accepted",
 	"tentative": "tentative", "maybe": "tentative", "declined": "declined", "decline": "declined", "no": "declined"}
 
-func replyPatch(st *eventState, ids *myIdentities, reply string) (map[string]any, []string, []string, error) {
+func replyPatch(st *eventState, ids *myIdentities, reply, comment string) (map[string]any, []string, []string, error) {
 	status, ok := replies[strings.ToLower(reply)]
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("invalid reply %q: use accepted, tentative or declined", reply)
@@ -394,7 +419,12 @@ func replyPatch(st *eventState, ids *myIdentities, reply string) (map[string]any
 	for _, k := range keys {
 		if ids.mine(st.Participants[k]) {
 			lines := []string{fmt.Sprintf("Reply: %s (was %s)", status, orNone(st.Statuses[k]))}
-			return map[string]any{"participants/" + k + "/participationStatus": status}, lines, []string{st.Organizer + " (organizer)"}, nil
+			patch := map[string]any{"participants/" + k + "/participationStatus": status}
+			if c := strings.TrimSpace(comment); c != "" {
+				patch["participants/"+k+"/participationComment"] = c
+				lines = append(lines, "Comment: "+c)
+			}
+			return patch, lines, []string{st.Organizer + " (organizer)"}, nil
 		}
 	}
 	return nil, nil, nil, errors.New("the user is not among the participants of this event")
@@ -430,6 +460,30 @@ func changePatch(st *eventState, ids *myIdentities, in *updateEventInput) (map[s
 			patch[k] = v
 		}
 		lines = append(lines, line)
+	}
+	if in.ShowAs != "" || in.Categories != nil || in.Private != nil {
+		var cats []string
+		if in.Categories != nil {
+			cats = *in.Categories
+			if cats == nil {
+				cats = []string{}
+			}
+		}
+		app := map[string]any{}
+		if err := addAppearance(app, &lines, in.ShowAs, cats, in.Private != nil && *in.Private); err != nil {
+			return nil, nil, nil, err
+		}
+		if in.Categories == nil {
+			delete(app, "keywords")
+			if n := len(lines); n > 0 && strings.HasPrefix(lines[n-1], "Categories:") {
+				lines = lines[:n-1]
+			}
+		}
+		if in.Private != nil && !*in.Private {
+			app["privacy"] = "public"
+			lines = append(lines, "Private: no")
+		}
+		maps.Copy(patch, app)
 	}
 	if in.Location != nil {
 		if l := strings.TrimSpace(*in.Location); l == "" {

@@ -40,6 +40,9 @@ type createEventInput struct {
 	RepeatInterval  int      `json:"repeat_interval,omitempty" jsonschema:"with repeat: every n days, weeks, months or years; default 1"`
 	RepeatCount     int      `json:"repeat_count,omitempty" jsonschema:"with repeat: number of occurrences"`
 	RepeatUntil     string   `json:"repeat_until,omitempty" jsonschema:"with repeat: last day (YYYY-MM-DD), included; not with repeat_count"`
+	ShowAs          string   `json:"show_as,omitempty" jsonschema:"busy (default), free or tentative"`
+	Categories      []string `json:"categories,omitempty" jsonschema:"category names (keywords) for the event"`
+	Private         bool     `json:"private,omitempty" jsonschema:"mark the event private, so people the calendar is shared with only see busy"`
 	Invite          []string `json:"invite,omitempty" jsonschema:"email addresses to invite; the server emails them an invitation with the user as organizer"`
 	Confirm         bool     `json:"confirm,omitempty" jsonschema:"with invite, only when the client cannot ask the user itself: set it after the user explicitly approved the invitations"`
 }
@@ -172,6 +175,9 @@ func buildEvent(in createEventInput, calTZ string) (*newEvent, error) {
 		}
 		ev.js["alerts"] = reminderAlert(*m)
 		ev.lines = append(ev.lines, fmt.Sprintf("Reminder: %d minutes before", *m))
+	}
+	if err := addAppearance(ev.js, &ev.lines, in.ShowAs, in.Categories, in.Private); err != nil {
+		return nil, err
 	}
 	if err := addRepeat(ev, in); err != nil {
 		return nil, err
@@ -314,6 +320,45 @@ func formatDuration(d time.Duration) string {
 
 // addRepeat sets the recurrence. Stalwart reads the singular recurrenceRule of JSCalendar-bis and ignores
 // a recurrenceRules array sent over JMAP.
+// addAppearance sets how the event shows to others: free or busy, tentative, private, and its categories.
+func addAppearance(js map[string]any, lines *[]string, showAs string, categories []string, private bool) error {
+	switch strings.ToLower(showAs) {
+	case "", "busy":
+		if showAs != "" {
+			js["freeBusyStatus"] = "busy"
+			js["status"] = "confirmed"
+			*lines = append(*lines, "Show as: busy")
+		}
+	case "free":
+		js["freeBusyStatus"] = "free"
+		js["status"] = "confirmed"
+		*lines = append(*lines, "Show as: free")
+	case "tentative":
+		js["freeBusyStatus"] = "busy"
+		js["status"] = "tentative"
+		*lines = append(*lines, "Show as: tentative")
+	default:
+		return fmt.Errorf("invalid show_as %q: use busy, free or tentative", showAs)
+	}
+	if categories != nil {
+		kw := map[string]bool{}
+		var names []string
+		for _, c := range categories {
+			if c = strings.TrimSpace(c); c != "" && !kw[c] {
+				kw[c] = true
+				names = append(names, c)
+			}
+		}
+		js["keywords"] = kw
+		*lines = append(*lines, "Categories: "+orNone(strings.Join(names, ", ")))
+	}
+	if private {
+		js["privacy"] = "private"
+		*lines = append(*lines, "Private: yes")
+	}
+	return nil
+}
+
 func addRepeat(ev *newEvent, in createEventInput) error {
 	if in.Repeat == "" {
 		if in.RepeatInterval != 0 || in.RepeatCount != 0 || in.RepeatUntil != "" {

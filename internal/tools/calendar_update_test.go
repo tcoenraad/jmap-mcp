@@ -29,16 +29,16 @@ const invitation = `{"id":"g","title":"Overleg","start":"2026-12-16T14:00:00","t
 
 func TestReplyPatch(t *testing.T) {
 	st := stateOf(t, invitation)
-	patch, lines, notify, err := replyPatch(st, aliceIDs, "maybe")
-	if err != nil || patch["participants/a/participationStatus"] != "tentative" || len(notify) != 1 || !strings.HasPrefix(notify[0], "carol@example.org") ||
+	patch, lines, notify, err := replyPatch(st, aliceIDs, "maybe", "Kan het om 15:00?")
+	if err != nil || patch["participants/a/participationStatus"] != "tentative" || patch["participants/a/participationComment"] != "Kan het om 15:00?" || len(notify) != 1 || !strings.HasPrefix(notify[0], "carol@example.org") ||
 		!strings.Contains(lines[0], "was needs-action") {
 		t.Fatalf("reply %v %v %v %v", patch, lines, notify, err)
 	}
-	if _, _, _, err := replyPatch(st, aliceIDs, "perhaps"); err == nil {
+	if _, _, _, err := replyPatch(st, aliceIDs, "perhaps", ""); err == nil {
 		t.Error("invalid reply accepted")
 	}
 	own := stateOf(t, `{"id":"x","title":"Own","start":"2026-12-16T14:00:00","duration":"PT1H"}`)
-	if _, _, _, err := replyPatch(own, aliceIDs, "accepted"); err == nil {
+	if _, _, _, err := replyPatch(own, aliceIDs, "accepted", ""); err == nil {
 		t.Error("reply to own event accepted")
 	}
 }
@@ -124,5 +124,43 @@ func TestIdentities(t *testing.T) {
 	}
 	if _, err := parseInvitees([]string{"not an address"}); err == nil {
 		t.Error("invalid address accepted")
+	}
+}
+
+func TestApplyPatch(t *testing.T) {
+	obj := map[string]any{"title": "a", "locations": map[string]any{"1": map[string]any{"name": "x"}}, "participants": map[string]any{"p": map[string]any{"name": "Bob"}}}
+	err := applyPatch(obj, map[string]any{"title": "b", "locations": nil, "participants/q": map[string]bool{"attendee": true}, "participants/p": nil, "alerts/1/action": "display"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := obj["participants"].(map[string]any)
+	if obj["title"] != "b" || obj["locations"] != nil || parts["p"] != nil || parts["q"].(map[string]any)["attendee"] != true ||
+		obj["alerts"].(map[string]any)["1"].(map[string]any)["action"] != "display" {
+		t.Fatalf("patched %v", obj)
+	}
+}
+
+func TestAppearance(t *testing.T) {
+	js := map[string]any{}
+	var lines []string
+	if err := addAppearance(js, &lines, "tentative", []string{"Werk", " Werk ", "Prive"}, true); err != nil {
+		t.Fatal(err)
+	}
+	kw := js["keywords"].(map[string]bool)
+	if js["status"] != "tentative" || js["freeBusyStatus"] != "busy" || js["privacy"] != "private" || len(kw) != 2 || !kw["Werk"] || len(lines) != 3 {
+		t.Fatalf("%v %v", js, lines)
+	}
+	if err := addAppearance(map[string]any{}, &lines, "away", nil, false); err == nil {
+		t.Error("invalid show_as accepted")
+	}
+	own := stateOf(t, `{"id":"x","title":"T","start":"2026-12-15T10:00:00","timeZone":"Europe/Amsterdam","duration":"PT1H"}`)
+	off, none := false, []string{}
+	patch, _, _, err := changePatch(own, aliceIDs, &updateEventInput{ShowAs: "free", Private: &off, Categories: &none})
+	if err != nil || patch["freeBusyStatus"] != "free" || patch["privacy"] != "public" || len(patch["keywords"].(map[string]bool)) != 0 {
+		t.Fatalf("update appearance %v %v", patch, err)
+	}
+	patch, _, _, _ = changePatch(own, aliceIDs, &updateEventInput{ShowAs: "busy"})
+	if _, ok := patch["keywords"]; ok || patch["freeBusyStatus"] != "busy" {
+		t.Fatalf("categories must stay when not given: %v", patch)
 	}
 }
