@@ -30,7 +30,7 @@ func TestOptionalToolsFollowCapabilitiesAndSendFlag(t *testing.T) {
 	url := testenv.Replay(t, "testdata/read")
 	acct := &Account{Email: "alice@example.test", Client: &jmapc.Client{HTTP: http.DefaultClient, SessionURL: url}}
 	names := toolNames(t, connect(t, New(Options{Backend: &staticBackend{accounts: []*Account{acct}}}), nil))
-	for _, want := range []string{"list_identities", "vacation_response", "sieve_scripts", "create_draft", "list_calendars", "search_events", "get_event", "create_event", "update_event", "delete_events"} {
+	for _, want := range []string{"list_identities", "vacation_response", "sieve_scripts", "create_draft", "list_calendars", "search_events", "get_event", "create_event", "update_event", "delete_events", "search_contacts", "create_contact"} {
 		if !strings.Contains(names, want) {
 			t.Errorf("missing %s in %s", want, names)
 		}
@@ -38,7 +38,7 @@ func TestOptionalToolsFollowCapabilitiesAndSendFlag(t *testing.T) {
 	if strings.Contains(names, "send_email") || strings.Contains(names, "connect_account") {
 		t.Errorf("send_email must stay disabled and connect_account needs a connector: %s", names)
 	}
-	if n := len(strings.Split(names, ",")); n > 21 {
+	if n := len(strings.Split(names, ",")); n > 26 {
 		t.Errorf("%d tools, the surface must stay small", n)
 	}
 	names = toolNames(t, connect(t, New(Options{Backend: &staticBackend{accounts: []*Account{acct}}, SendEnabled: true}), nil))

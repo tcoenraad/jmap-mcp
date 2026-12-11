@@ -59,8 +59,8 @@ func TestScopesAndIssuer(t *testing.T) {
 	if s := strings.Join(Scopes(m, nil), " "); s != "openid "+MailScope+" offline_access" {
 		t.Fatalf("scopes %s", s)
 	}
-	m.ScopesSupported = []string{"openid", CalendarsScope, MailScope, "offline_access"}
-	if s := strings.Join(Scopes(m, nil), " "); s != "openid "+MailScope+" "+CalendarsScope+" offline_access" {
+	m.ScopesSupported = []string{"openid", ContactsScope, CalendarsScope, MailScope, "offline_access"}
+	if s := strings.Join(Scopes(m, nil), " "); s != "openid "+MailScope+" "+CalendarsScope+" "+ContactsScope+" offline_access" {
 		t.Fatalf("scopes with calendars %s", s)
 	}
 	m.ScopesSupported = []string{"openid", "email", "profile", "offline_access"}
@@ -306,7 +306,7 @@ func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/.well-known/oauth-protected-resource" && host == "example.com":
 			_ = json.NewEncoder(w).Encode(map[string]any{"resource": resource, "authorization_servers": []string{"https://id.example.com"},
-				"scopes_supported": []string{"openid", MailScope, CalendarsScope, "urn:example:full"}})
+				"scopes_supported": []string{"openid", MailScope, CalendarsScope, ContactsScope, "urn:example:full"}})
 		case r.URL.Path == "/.well-known/oauth-authorization-server" && host == "id.example.com":
 			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": "https://id.example.com", "authorization_endpoint": "https://id.example.com/a",
 				"token_endpoint": "https://id.example.com/t", "code_challenge_methods_supported": []string{"S256"},
@@ -330,7 +330,7 @@ func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 	if s.Resource != "https://example.com" {
 		t.Fatalf("resource %q", s.Resource)
 	}
-	if got := strings.Join(Scopes(s.Meta, s.ResourceScopes), " "); got != "openid email "+MailScope+" "+CalendarsScope+" offline_access" {
+	if got := strings.Join(Scopes(s.Meta, s.ResourceScopes), " "); got != "openid email "+MailScope+" "+CalendarsScope+" "+ContactsScope+" offline_access" {
 		t.Fatalf("scopes %q", got)
 	}
 	if got := strings.Join(Scopes(s.Meta, nil), " "); got != "openid email offline_access" {
@@ -350,7 +350,7 @@ func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 		if s.Resource != "" || len(s.ResourceScopes) != 0 || len(ResourceOptions(s.Resource)) != 0 {
 			t.Fatalf("resource %q accepted as %q %v", foreign, s.Resource, s.ResourceScopes)
 		}
-		if slices.Contains(Scopes(s.Meta, s.ResourceScopes), MailScope) || slices.Contains(Scopes(s.Meta, s.ResourceScopes), CalendarsScope) {
+		if got := Scopes(s.Meta, s.ResourceScopes); slices.Contains(got, MailScope) || slices.Contains(got, CalendarsScope) || slices.Contains(got, ContactsScope) {
 			t.Fatalf("JMAP scope requested for resource %q", foreign)
 		}
 	}

@@ -62,6 +62,10 @@ converted to text and truncated with an explicit flag.
 | `update_event` | Change an event, one occurrence, or an occurrence and all following ones (the series is split), invite or uninvite people, or reply to an invitation (accepted, tentative, declined) with an optional comment. Changes that email someone are confirmed and name the recipients. Only the organizer changes events with other participants. |
 | `delete_events` | Delete events or single occurrences after confirmation; participants get a cancellation, or the organizer a decline. |
 | `find_free_time` | Free slots for the user and other people on the same server within working hours, from their busy periods (never event details), like a scheduling assistant. Registered when the server announces availability. |
+| `search_contacts` | Contacts by name, email, phone, organization or text, optionally in one address book ([JMAP for Contacts](https://www.rfc-editor.org/rfc/rfc9610)). Registered when the account grants contacts, like the other contact tools. |
+| `get_contact` | One contact: name, labelled email addresses and phone numbers, organization, title, addresses, birthday, notes. |
+| `create_contact` / `update_contact` / `delete_contacts` | Create, change (given fields replace) and delete contacts. |
+| `list_scheduled_emails` / `cancel_scheduled_emails` | Scheduled emails that have not left yet; cancelling puts them back in Drafts. Registered with `send_email`. |
 
 The resource `jmap-mcp://status` describes the connected accounts, the discovered servers and the
 capabilities they announce.
@@ -264,8 +268,8 @@ provider must be under the same registrable domain as the JMAP host (`mail.examp
 `auth.example.com`).
 
 **Scopes and audience.** jmap-mcp requests `openid`, `email` and `offline_access` when the provider
-advertises them, and the JMAP mail and calendars scopes when the provider or the JMAP host's RFC 9728
-metadata advertises them. When that metadata names a `resource` on the JMAP host's own origin, jmap-mcp sends
+advertises them, and the JMAP mail, calendars and contacts scopes when the provider or the JMAP host's
+RFC 9728 metadata advertises them. When that metadata names a `resource` on the JMAP host's own origin, jmap-mcp sends
 it as the [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) resource indicator in the authorization,
 device and token requests. A provider supporting resource indicators (for example Pocket ID with an
 API for the JMAP server) then issues a token whose audience is the JMAP server and which carries only
