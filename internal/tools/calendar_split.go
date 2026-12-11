@@ -200,7 +200,7 @@ func applyPatch(obj map[string]any, patch map[string]any) error {
 			next, ok := m[k].(map[string]any)
 			if !ok {
 				if v == nil {
-					next = nil
+					m = nil // nothing to remove below a missing path
 					break
 				}
 				next = map[string]any{}
