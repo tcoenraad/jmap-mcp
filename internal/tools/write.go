@@ -224,6 +224,14 @@ type deleteInput struct {
 
 // confirmOrArg asks the user through elicitation, or requires the explicit confirm argument when the client cannot ask.
 // The answer is keyed by a hash of msg, so an approval only covers the exact action it showed.
+// confirmOutgoing confirms mail leaving the account, unless the client's approval of the tool call is enough.
+func (s *Server) confirmOutgoing(ctx context.Context, d *dialog, key, msg string, confirmed bool, what string) (*mcp.CallToolResult, error) {
+	if s.opts.ClientApproval {
+		return nil, nil
+	}
+	return confirmOrArg(ctx, d, key, msg, confirmed, what)
+}
+
 func confirmOrArg(ctx context.Context, d *dialog, key, msg string, confirmed bool, what string) (*mcp.CallToolResult, error) {
 	sum := sha256.Sum256([]byte(msg))
 	res, err := d.confirm(ctx, key+":"+hex.EncodeToString(sum[:8]), msg)
@@ -706,7 +714,7 @@ func (s *Server) sendEmail(ctx context.Context, req *mcp.CallToolRequest, in sen
 	msg := fmt.Sprintf("Send this email from %s?\nTo: %s\nCc: %s\nBcc: %s\nSubject: %s\nAttachments: %s\n\n%s",
 		mailview.Address(c.email.From[0]), strings.Join(mailview.Addresses(c.email.To), ", "), strings.Join(mailview.Addresses(c.email.CC), ", "),
 		strings.Join(mailview.Addresses(c.email.BCC), ", "), c.email.Subject, c.attachmentList(), body)
-	if res, err := confirmOrArg(ctx, d, "confirm_send", msg, in.Confirm, "Sending"); err != nil || res != nil {
+	if res, err := s.confirmOutgoing(ctx, d, "confirm_send", msg, in.Confirm, "Sending"); err != nil || res != nil {
 		return res, err
 	}
 	if err := m.attach(ctx, c); err != nil {

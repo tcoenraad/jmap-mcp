@@ -99,7 +99,7 @@ func (s *Server) createEvent(ctx context.Context, req *mcp.CallToolRequest, in c
 		msg += "\nThe server emails an invitation to: " + strings.Join(invite, ", ")
 	}
 	if len(invite) > 0 {
-		if res, err := confirmOrArg(ctx, d, "confirm_event", msg, in.Confirm, "Inviting people"); err != nil || res != nil {
+		if res, err := s.confirmOutgoing(ctx, d, "confirm_event", msg, in.Confirm, "Inviting people"); err != nil || res != nil {
 			return res, err
 		}
 	}

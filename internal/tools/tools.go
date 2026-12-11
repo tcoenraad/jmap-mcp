@@ -46,10 +46,12 @@ type Options struct {
 	Backend     Backend
 	Connector   Connector
 	SendEnabled bool
-	Mode        string
-	Version     string
-	Logger      *slog.Logger
-	Now         func() time.Time
+	// ClientApproval skips the bridge's own confirmation of sending and of calendar emails.
+	ClientApproval bool
+	Mode           string
+	Version        string
+	Logger         *slog.Logger
+	Now            func() time.Time
 }
 
 // Server is an MCP server whose optional tools follow the capabilities of the connected accounts.
