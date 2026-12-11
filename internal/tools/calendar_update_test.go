@@ -138,6 +138,12 @@ func TestApplyPatch(t *testing.T) {
 		obj["alerts"].(map[string]any)["1"].(map[string]any)["action"] != "display" {
 		t.Fatalf("patched %v", obj)
 	}
+	// Removing below a missing path must not touch a same-named key higher up.
+	obj = map[string]any{"action": "keep"}
+	_ = applyPatch(obj, map[string]any{"virtualLocations/1/action": nil})
+	if obj["action"] != "keep" {
+		t.Fatalf("removed the wrong key: %v", obj)
+	}
 }
 
 func TestAppearance(t *testing.T) {
