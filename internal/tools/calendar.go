@@ -94,7 +94,12 @@ func (cc *calendarContext) list(ctx context.Context) ([]*jmapc.Calendar, error) 
 	if err != nil {
 		return nil, err
 	}
-	g, err := jmapc.Result[*jmapc.CalendarGetResponse](resp, gid)
+	return calendarList(resp, gid)
+}
+
+// calendarList extracts the calendars of a Calendar/get call, default first, then by name.
+func calendarList(resp *jmap.Response, callID string) ([]*jmapc.Calendar, error) {
+	g, err := jmapc.Result[*jmapc.CalendarGetResponse](resp, callID)
 	if err != nil {
 		return nil, err
 	}
@@ -151,20 +156,24 @@ func (s *Server) searchEvents(ctx context.Context, cc *calendarContext, in calen
 	if err != nil {
 		return nil, err
 	}
-	cals, err := cc.list(ctx)
-	if err != nil {
-		return nil, err
-	}
 	filter := &jmapc.CalendarEventFilter{After: after, Before: before, Text: in.Text}
+	var cals []*jmapc.Calendar
+	r := &jmap.Request{}
+	cid := ""
 	if in.Calendar != "" {
+		// The filter needs the calendar id before the query, so resolve the name first.
+		if cals, err = cc.list(ctx); err != nil {
+			return nil, err
+		}
 		cal, err := findCalendar(cals, in.Calendar)
 		if err != nil {
 			return nil, err
 		}
 		filter.InCalendar = cal.ID
+	} else {
+		cid = r.Invoke(&jmapc.CalendarGet{Account: cc.id})
 	}
 	limit := clampLimit(in.Limit)
-	r := &jmap.Request{}
 	qid := r.Invoke(&jmapc.CalendarEventQuery{
 		Account: cc.id, Filter: filter, Sort: []*jmapc.CalendarEventSort{{Property: "start", IsAscending: true}},
 		Position: max(in.Position, 0), Limit: limit, CalculateTotal: true, ExpandRecurrences: true, TimeZone: in.TimeZone,
@@ -184,6 +193,11 @@ func (s *Server) searchEvents(ctx context.Context, cc *calendarContext, in calen
 	g, err := jmapc.Result[*jmapc.CalendarEventGetResponse](resp, gid)
 	if err != nil {
 		return nil, err
+	}
+	if cid != "" {
+		if cals, err = calendarList(resp, cid); err != nil {
+			return nil, err
+		}
 	}
 	names := calendarNames(cals)
 	byID := map[string]*eventView{}
@@ -284,11 +298,8 @@ func (cc *calendarContext) getEvent(ctx context.Context, in calendarEventsInput)
 	if in.ID == "" {
 		return nil, errors.New("get needs the id of an event")
 	}
-	cals, err := cc.list(ctx)
-	if err != nil {
-		return nil, err
-	}
 	r := &jmap.Request{}
+	cid := r.Invoke(&jmapc.CalendarGet{Account: cc.id})
 	gid := r.Invoke(&jmapc.CalendarEventGet{Account: cc.id, IDs: []jmap.ID{jmap.ID(in.ID)}, Properties: eventDetailProperties, TimeZone: in.TimeZone})
 	resp, err := cc.c.Do(ctx, r)
 	if err != nil {
@@ -300,6 +311,10 @@ func (cc *calendarContext) getEvent(ctx context.Context, in calendarEventsInput)
 	}
 	if len(g.List) == 0 {
 		return nil, fmt.Errorf("event %q not found", in.ID)
+	}
+	cals, err := calendarList(resp, cid)
+	if err != nil {
+		return nil, err
 	}
 	return text(newEventView(g.List[0], calendarNames(cals)).withDetails(g.List[0], cc.acct.Email)), nil
 }
