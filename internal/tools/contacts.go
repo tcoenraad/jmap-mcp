@@ -240,15 +240,16 @@ func (c *jsCard) phones() []labeledValue {
 }
 
 func (c *jsCard) organization() string {
-	for _, k := range sortedKeys(c.Organizations) {
-		o := c.Organizations[k]
-		name := o.Name
-		for _, u := range o.Units {
-			name = strings.TrimSpace(name + ", " + u.Name)
-		}
-		return strings.Trim(name, ", ")
+	keys := sortedKeys(c.Organizations)
+	if len(keys) == 0 {
+		return ""
 	}
-	return ""
+	o := c.Organizations[keys[0]]
+	name := o.Name
+	for _, u := range o.Units {
+		name = strings.TrimSpace(name + ", " + u.Name)
+	}
+	return strings.Trim(name, ", ")
 }
 
 func (c *jsCard) addresses() []string {
@@ -448,13 +449,11 @@ func detailCard(c *jsCard, books []*jmapc.AddressBook) contactDetails {
 			}
 		}
 	}
-	for _, k := range sortedKeys(c.Nicknames) {
-		d.Nickname = c.Nicknames[k].Name
-		break
+	if keys := sortedKeys(c.Nicknames); len(keys) > 0 {
+		d.Nickname = c.Nicknames[keys[0]].Name
 	}
-	for _, k := range sortedKeys(c.Titles) {
-		d.Title = c.Titles[k].Name
-		break
+	if keys := sortedKeys(c.Titles); len(keys) > 0 {
+		d.Title = c.Titles[keys[0]].Name
 	}
 	var notes []string
 	for _, k := range sortedKeys(c.Notes) {
