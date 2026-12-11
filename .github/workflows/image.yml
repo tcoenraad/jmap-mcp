@@ -1,6 +1,6 @@
 name: Image
 
-# Builds the container image on every change; pushes ghcr.io/kolapsis/jmap-mcp:main and :sha-<commit>
+# Builds the container image on every change; pushes ghcr.io/<owner>/jmap-mcp:main and :sha-<commit>
 # from the main branch. Versioned tags (X.Y.Z, X.Y, X, latest) come from the release workflow.
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/kolapsis/jmap-mcp
+          images: ghcr.io/${{ github.repository }}
           tags: |
             type=ref,event=branch
             type=sha,prefix=sha-
