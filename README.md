@@ -56,6 +56,7 @@ converted to text and truncated with an explicit flag.
 | `vacation_response` | Read or change the out-of-office reply (changes are confirmed). Registered when the server announces it. |
 | `sieve_scripts` | List, read, write, activate, deactivate, delete filtering rules ([RFC 9661](https://www.rfc-editor.org/rfc/rfc9661)); changes are confirmed. Registered when announced. |
 | `calendar_events` | Read calendars ([JMAP for Calendars](https://datatracker.ietf.org/doc/draft-ietf-jmap-calendars/)): events in a time range with recurrences expanded, one event's details (participants, replies, meeting links, reminders) or the list of calendars. Read-only. Registered when the account grants calendars. |
+| `create_event` | Create an event in a calendar (time zone, all-day, location, reminder, repetition) after the user confirms; it adds no participants, so nobody is emailed. Registered when the account grants calendars. |
 
 The resource `jmap-mcp://status` describes the connected accounts, the discovered servers and the
 capabilities they announce.

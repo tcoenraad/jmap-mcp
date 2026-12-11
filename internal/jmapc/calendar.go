@@ -15,6 +15,7 @@ func init() {
 	jmap.RegisterMethod("Calendar/get", func() jmap.MethodResponse { return &CalendarGetResponse{} })
 	jmap.RegisterMethod("CalendarEvent/get", func() jmap.MethodResponse { return &CalendarEventGetResponse{} })
 	jmap.RegisterMethod("CalendarEvent/query", func() jmap.MethodResponse { return &CalendarEventQueryResponse{} })
+	jmap.RegisterMethod("CalendarEvent/set", func() jmap.MethodResponse { return &CalendarEventSetResponse{} })
 }
 
 // CalendarAccount returns the primary calendars account id, falling back to the mail account.
@@ -118,4 +119,27 @@ func (m *CalendarEventGet) Requires() []jmap.URI { return []jmap.URI{CapCalendar
 type CalendarEventGetResponse struct {
 	List     []map[string]json.RawMessage `json:"list"`
 	NotFound []jmap.ID                    `json:"notFound"`
+}
+
+// CalendarEventSet is CalendarEvent/set. Events are JSCalendar objects.
+// SendSchedulingMessages false keeps the server from emailing participants (iTIP).
+type CalendarEventSet struct {
+	Account                jmap.ID                    `json:"accountId"`
+	Create                 map[jmap.ID]map[string]any `json:"create,omitempty"`
+	SendSchedulingMessages bool                       `json:"sendSchedulingMessages"`
+}
+
+func (m *CalendarEventSet) Name() string         { return "CalendarEvent/set" }
+func (m *CalendarEventSet) Requires() []jmap.URI { return []jmap.URI{CapCalendars} }
+
+// CalendarEventSetResponse is the response to CalendarEvent/set.
+type CalendarEventSetResponse struct {
+	Created    map[jmap.ID]*CreatedEvent  `json:"created"`
+	NotCreated map[jmap.ID]*jmap.SetError `json:"notCreated"`
+}
+
+// CreatedEvent holds the server-set properties of a created event.
+type CreatedEvent struct {
+	ID  jmap.ID `json:"id"`
+	UID string  `json:"uid"`
 }

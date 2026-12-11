@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
   recurrences expanded by the server, the details of one event and the list of calendars. It is
   registered when an account grants calendars, and the calendars scope is requested alongside the
   mail scope when advertised; accounts connected earlier must reconnect to grant it.
+- `create_event`: creates an event after the user's confirmation, with a time zone, all-day
+  days, location, reminder and repetition. It adds no participants and turns scheduling messages
+  off, so no invitation is emailed. The tool surface limit goes from 15 to 16.
 
 ### Fixed
 
