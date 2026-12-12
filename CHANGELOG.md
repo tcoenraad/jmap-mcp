@@ -38,6 +38,8 @@ All notable changes to this project are documented here. The format follows
 - Contacts over JMAP for Contacts (RFC 9610): `search_contacts`, `get_contact`, `create_contact`,
   `update_contact` and `delete_contacts`; the contacts scope is requested when advertised.
 - `list_scheduled_emails` and `cancel_scheduled_emails`: a cancelled message goes back to Drafts.
+- `--allowed-redirects` (`JMAP_MCP_ALLOWED_REDIRECTS`): `serve` only accepts OAuth clients whose redirect
+  URIs are on the listed hosts (or loopback), so a phishing link cannot connect an unknown application.
 
 ### Fixed
 
