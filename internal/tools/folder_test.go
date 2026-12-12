@@ -60,3 +60,25 @@ func TestFolderPatch(t *testing.T) {
 		})
 	}
 }
+
+func TestHTMLAppend(t *testing.T) {
+	if got := htmlAppend("", "quote"); got != "" {
+		t.Fatalf("plain-text message got HTML: %q", got)
+	}
+	got := htmlAppend("<p>Hi</p>", "> a <b> & c\n\n")
+	want := `<p>Hi</p><br><br><div style="white-space:pre-wrap">&gt; a &lt;b&gt; &amp; c</div>`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestShareRights(t *testing.T) {
+	for access, rights := range shareRights {
+		if !rights["mayReadItems"] || rights["mayShare"] || rights["mayDelete"] || rights["mayRename"] {
+			t.Errorf("%s: unexpected rights %v", access, rights)
+		}
+	}
+	if shareRights["read"]["mayRemoveItems"] || !shareRights["edit"]["mayRemoveItems"] {
+		t.Error("only edit may remove emails")
+	}
+}

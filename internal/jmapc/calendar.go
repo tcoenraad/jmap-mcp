@@ -175,6 +175,7 @@ type ParticipantIdentityGetResponse struct {
 // Principal capabilities (RFC 9670 and the availability extension of JMAP for Calendars).
 const (
 	CapPrincipals   jmap.URI = "urn:ietf:params:jmap:principals"
+	CapMailShare    jmap.URI = "urn:ietf:params:jmap:mail:share"
 	CapAvailability jmap.URI = "urn:ietf:params:jmap:principals:availability"
 )
 

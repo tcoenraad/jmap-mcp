@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
 	"mime"
 	"net/mail"
 	"path"
@@ -50,10 +51,18 @@ func (s *Server) registerWriteTools() {
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "update_folder",
-		Description: "Rename a folder, move it under another parent (or to the top level), or set its role (archive, junk, sent...) " +
-			"so mail apps and automatic sorting use it. A role change always requires the user's confirmation.",
+		Description: "Rename a folder, move it under another parent (or to the top level), set its role (archive, junk, sent...) " +
+			"so mail apps and automatic sorting use it, or share it with other users of the mail server. " +
+			"A role or sharing change always requires the user's confirmation.",
 		Annotations: &mcp.ToolAnnotations{Title: "Update folder", IdempotentHint: true, DestructiveHint: new(false)},
 	}, handler(s.updateFolder))
+
+	mcp.AddTool(s.Server, &mcp.Tool{
+		Name: "delete_folder",
+		Description: "Delete an empty folder (mailbox), given by id or name. With remove_emails=true, a folder that still holds emails " +
+			"is deleted too, and emails that are in no other folder are destroyed. This cannot be undone and always requires the user's confirmation.",
+		Annotations: &mcp.ToolAnnotations{Title: "Delete folder", DestructiveHint: new(true)},
+	}, handler(s.deleteFolder))
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "delete_emails",
@@ -253,12 +262,24 @@ func (s *Server) createFolder(ctx context.Context, req *mcp.CallToolRequest, in 
 }
 
 type updateFolderInput struct {
-	Account string  `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
-	Folder  string  `json:"folder" jsonschema:"the folder to change: id, role or name"`
-	Name    string  `json:"name,omitempty" jsonschema:"new name"`
-	Parent  *string `json:"parent,omitempty" jsonschema:"new parent mailbox: id, role or name; empty string for the top level"`
-	Role    string  `json:"role,omitempty" jsonschema:"new role: inbox, archive, drafts, sent, trash, junk, important, flagged or all; none removes the role"`
-	Confirm bool    `json:"confirm,omitempty" jsonschema:"with role, only when the client cannot ask the user itself: set it after the user explicitly approved the change"`
+	Account   string       `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
+	Folder    string       `json:"folder" jsonschema:"the folder to change: id, role or name"`
+	Name      string       `json:"name,omitempty" jsonschema:"new name"`
+	Parent    *string      `json:"parent,omitempty" jsonschema:"new parent mailbox: id, role or name; empty string for the top level"`
+	Role      string       `json:"role,omitempty" jsonschema:"new role: inbox, archive, drafts, sent, trash, junk, important, flagged or all; none removes the role"`
+	ShareWith []shareInput `json:"share_with,omitempty" jsonschema:"share the folder with users of the same mail server, or stop sharing (access none)"`
+	Confirm   bool         `json:"confirm,omitempty" jsonschema:"with role or share_with, only when the client cannot ask the user itself: set it after the user explicitly approved the change"`
+}
+
+type shareInput struct {
+	Address string `json:"address" jsonschema:"email address of the user"`
+	Access  string `json:"access" jsonschema:"read (read and mark as read), edit (also add, move, delete and flag emails) or none (stop sharing)"`
+}
+
+// shareRights are the RFC 8621 mailbox rights (shareWith, RFC 9670) for each access level.
+var shareRights = map[string]map[string]bool{
+	"read": {"mayReadItems": true, "maySetSeen": true},
+	"edit": {"mayReadItems": true, "maySetSeen": true, "mayAddItems": true, "mayRemoveItems": true, "maySetKeywords": true},
 }
 
 // folderRoles are the roles update_folder may set; "none" clears the role.
@@ -321,6 +342,42 @@ func folderPatch(list []*mailbox.Mailbox, target *mailbox.Mailbox, in updateFold
 	return patch, lines, nil
 }
 
+// sharePatch adds shareWith changes to patch and describes them for the confirmation.
+func (m *mailContext) sharePatch(ctx context.Context, patch jmap.Patch, target *mailbox.Mailbox, shares []shareInput) ([]string, error) {
+	if len(shares) == 0 {
+		return nil, nil
+	}
+	if !m.c.HasCapability(ctx, jmapc.CapMailShare) {
+		return nil, errors.New("this mail server does not support sharing folders over JMAP")
+	}
+	var lines []string
+	for _, sh := range shares {
+		addr := strings.TrimSpace(sh.Address)
+		access := strings.ToLower(strings.TrimSpace(sh.Access))
+		if _, ok := shareRights[access]; !ok && access != "none" {
+			return nil, fmt.Errorf("access %q for %s: use read, edit or none", sh.Access, addr)
+		}
+		if strings.EqualFold(addr, m.acct.Email) {
+			return nil, fmt.Errorf("%s is the account itself", addr)
+		}
+		id, status, err := principalFor(ctx, m.c, m.id, addr)
+		if err != nil {
+			return nil, err
+		}
+		if id == "" {
+			return nil, fmt.Errorf("cannot share with %s: %s", addr, status)
+		}
+		if access == "none" {
+			patch["shareWith/"+string(id)] = nil
+			lines = append(lines, fmt.Sprintf("stop sharing %q with %s", target.Name, addr))
+			continue
+		}
+		patch["shareWith/"+string(id)] = shareRights[access]
+		lines = append(lines, fmt.Sprintf("share %q with %s (%s)", target.Name, addr, access))
+	}
+	return lines, nil
+}
+
 func parentOf(list []*mailbox.Mailbox, id jmap.ID) jmap.ID {
 	for _, mb := range list {
 		if mb.ID == id {
@@ -351,17 +408,25 @@ func (s *Server) updateFolder(ctx context.Context, req *mcp.CallToolRequest, in 
 	if err != nil {
 		return nil, err
 	}
-	if len(patch) == 0 {
-		return nil, errors.New("nothing to change: give a new name, parent or role")
+	shareLines, err := m.sharePatch(ctx, patch, target, in.ShareWith)
+	if err != nil {
+		return nil, err
 	}
-	if _, ok := patch["role"]; ok {
+	lines = append(lines, shareLines...)
+	if len(patch) == 0 {
+		return nil, errors.New("nothing to change: give a new name, parent, role or share_with")
+	}
+	if _, ok := patch["role"]; ok || len(shareLines) > 0 {
 		msg := "In " + m.acct.Email + ": " + strings.Join(lines, "; ") + "."
-		if res, err := confirmOrArg(ctx, d, "update_folder", msg, in.Confirm, "Changing a folder role"); err != nil || res != nil {
+		if res, err := confirmOrArg(ctx, d, "update_folder", msg, in.Confirm, "Changing a folder role or sharing"); err != nil || res != nil {
 			return res, err
 		}
 	}
 	r := &jmap.Request{}
 	sid := r.Invoke(&mailbox.Set{Account: m.id, Update: map[jmap.ID]jmap.Patch{target.ID: patch}})
+	if len(in.ShareWith) > 0 {
+		r.Using = append(r.Using, jmapc.CapMailShare)
+	}
 	resp, err := m.c.Do(ctx, r)
 	if err != nil {
 		return nil, err
@@ -382,6 +447,66 @@ func (s *Server) updateFolder(ctx context.Context, req *mcp.CallToolRequest, in 
 		}
 	}
 	return nil, errors.New("the folder is gone after the update")
+}
+
+type deleteFolderInput struct {
+	Account      string `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
+	Folder       string `json:"folder" jsonschema:"the folder to delete: id or name"`
+	RemoveEmails bool   `json:"remove_emails,omitempty" jsonschema:"also delete a folder that still holds emails; emails in no other folder are destroyed"`
+	Confirm      bool   `json:"confirm,omitempty" jsonschema:"only when the client cannot ask the user itself: set it after the user explicitly approved the deletion"`
+}
+
+func (s *Server) deleteFolder(ctx context.Context, req *mcp.CallToolRequest, in deleteFolderInput) (*mcp.CallToolResult, error) {
+	if strings.TrimSpace(in.Folder) == "" {
+		return nil, errors.New("folder is empty")
+	}
+	d := newDialog(req)
+	m, res, err := s.mail(ctx, d, in.Account)
+	if err != nil || res != nil {
+		return res, err
+	}
+	list, err := m.mailboxes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target, err := findMailbox(list, in.Folder)
+	if err != nil {
+		return nil, err
+	}
+	paths := mailboxPaths(list)
+	for _, mb := range list {
+		if mb.ParentID == target.ID {
+			return nil, fmt.Errorf("%s has subfolders (%s): delete or move those first", paths[target.ID], paths[mb.ID])
+		}
+	}
+	if target.TotalEmails > 0 && !in.RemoveEmails {
+		return nil, fmt.Errorf("%s holds %d emails: move them first, or call again with remove_emails=true", paths[target.ID], target.TotalEmails)
+	}
+	msg := "In " + m.acct.Email + ": delete the folder " + paths[target.ID]
+	if target.Role != "" {
+		msg += " (role " + string(target.Role) + ")"
+	}
+	if target.TotalEmails > 0 {
+		msg += fmt.Sprintf(" with its %d emails; emails that are in no other folder are destroyed", target.TotalEmails)
+	}
+	msg += ". This cannot be undone."
+	if res, err := confirmOrArg(ctx, d, "delete_folder", msg, in.Confirm, "Deleting a folder"); err != nil || res != nil {
+		return res, err
+	}
+	r := &jmap.Request{}
+	sid := r.Invoke(&mailbox.Set{Account: m.id, Destroy: []jmap.ID{target.ID}, OnDestroyRemoveEmails: in.RemoveEmails})
+	resp, err := m.c.Do(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	out, err := jmapc.Result[*mailbox.SetResponse](resp, sid)
+	if err != nil {
+		return nil, err
+	}
+	if err := jmapc.SetErrors(out.NotDestroyed); err != nil {
+		return nil, err
+	}
+	return text(map[string]any{"deleted": paths[target.ID], "emails": target.TotalEmails}), nil
 }
 
 type deleteInput struct {
@@ -490,6 +615,7 @@ type attachmentInput struct {
 	Type   string `json:"type,omitempty" jsonschema:"media type; guessed from the name when omitted"`
 	Text   string `json:"text,omitempty" jsonschema:"content as text"`
 	Base64 string `json:"base64,omitempty" jsonschema:"content as base64, for binary files"`
+	Inline bool   `json:"inline,omitempty" jsonschema:"with html_body, show this image in the text instead of as an attachment; reference it there as <img src=\"cid:NAME\">"`
 }
 
 type draftInput struct {
@@ -500,6 +626,7 @@ type draftInput struct {
 	Bcc         []string          `json:"bcc,omitempty" jsonschema:"blind copy recipients"`
 	Subject     string            `json:"subject,omitempty" jsonschema:"subject; for a reply, defaults to Re: and the original subject"`
 	Body        string            `json:"body,omitempty" jsonschema:"plain-text body"`
+	HTMLBody    string            `json:"html_body,omitempty" jsonschema:"formatted body as HTML; the plain-text part is made from it unless body is given too"`
 	ReplyTo     string            `json:"reply_to_email_id,omitempty" jsonschema:"id of the email this message answers"`
 	ReplyAll    bool              `json:"reply_all,omitempty" jsonschema:"with reply_to_email_id, also address the other original recipients"`
 	NoQuote     bool              `json:"no_quote,omitempty" jsonschema:"with reply_to_email_id, do not quote the original message"`
@@ -704,7 +831,15 @@ func (s *Server) compose(ctx context.Context, d *dialog, m *mailContext, in draf
 	if err != nil {
 		return nil, nil, err
 	}
-	subject, body := in.Subject, in.Body
+	subject, body, html := in.Subject, in.Body, strings.TrimSpace(in.HTMLBody)
+	if html != "" && strings.TrimSpace(body) == "" {
+		body = mailview.HTMLToText(html)
+	}
+	for _, a := range in.Attachments {
+		if a.Inline && html == "" {
+			return nil, nil, fmt.Errorf("attachment %s: inline needs html_body", a.Name)
+		}
+	}
 	e := &email.Email{Keywords: map[string]bool{"$draft": true, "$seen": true}}
 	if in.ReplyTo != "" && in.Forward != "" {
 		return nil, nil, errors.New("give reply_to_email_id or forward_email_id, not both")
@@ -723,6 +858,7 @@ func (s *Server) compose(ctx context.Context, d *dialog, m *mailContext, in draf
 			}
 		}
 		body = strings.TrimRight(body, "\n") + "\n\n" + forwardedText(fwd)
+		html = htmlAppend(html, forwardedText(fwd))
 		for _, p := range fwd.Attachments {
 			if p.BlobID != "" {
 				forwarded = append(forwarded, &email.BodyPart{BlobID: p.BlobID, Type: p.Type, Name: p.Name, Disposition: "attachment"})
@@ -774,16 +910,23 @@ func (s *Server) compose(ctx context.Context, d *dialog, m *mailContext, in draf
 		}
 		if !in.NoQuote {
 			body = strings.TrimRight(body, "\n") + "\n\n" + quote(orig)
+			html = htmlAppend(html, quote(orig))
 		}
 	}
 	to = dedupe(to)
 	cc = dedupe(cc, to)
 	bcc = dedupe(append(bcc, id.Bcc...), to, cc)
-	if len(to)+len(cc)+len(bcc) == 0 && orig == nil && in.Forward == "" && in.Subject == "" && in.Body == "" {
+	if len(to)+len(cc)+len(bcc) == 0 && orig == nil && in.Forward == "" && in.Subject == "" && in.Body == "" && in.HTMLBody == "" {
 		return nil, nil, errors.New("the message is empty: give at least recipients, a subject or a body")
 	}
 	if id.TextSignature != "" && !strings.Contains(body, id.TextSignature) {
 		body = strings.TrimRight(body, "\n") + "\n\n-- \n" + id.TextSignature
+		if html != "" && id.HTMLSignature == "" {
+			html = htmlAppend(html, "-- \n"+id.TextSignature)
+		}
+	}
+	if html != "" && id.HTMLSignature != "" && !strings.Contains(html, id.HTMLSignature) {
+		html += "<br><br>" + id.HTMLSignature
 	}
 
 	list, err := m.mailboxes(ctx)
@@ -803,6 +946,10 @@ func (s *Server) compose(ctx context.Context, d *dialog, m *mailContext, in draf
 	e.To, e.CC, e.BCC, e.Subject, e.SentAt = to, cc, bcc, subject, &now
 	e.TextBody = []*email.BodyPart{{PartID: "body", Type: "text/plain"}}
 	e.BodyValues = map[string]*email.BodyValue{"body": {Value: body}}
+	if html != "" {
+		e.HTMLBody = []*email.BodyPart{{PartID: "html", Type: "text/html"}}
+		e.BodyValues["html"] = &email.BodyValue{Value: html}
+	}
 	e.Attachments = forwarded
 	for _, a := range in.Attachments {
 		if a.Name == "" {
@@ -839,7 +986,19 @@ func (m *mailContext) upload(ctx context.Context, a attachmentInput) (*email.Bod
 	if err != nil {
 		return nil, fmt.Errorf("uploading %s: %w", a.Name, err)
 	}
-	return &email.BodyPart{BlobID: up.ID, Type: strings.Split(t, ";")[0], Name: a.Name, Disposition: "attachment"}, nil
+	part := &email.BodyPart{BlobID: up.ID, Type: strings.Split(t, ";")[0], Name: a.Name, Disposition: "attachment"}
+	if a.Inline {
+		part.Disposition, part.CID = "inline", a.Name
+	}
+	return part, nil
+}
+
+// htmlAppend adds plain text (a quote, a forwarded message or a signature) below an HTML body.
+func htmlAppend(h, text string) string {
+	if h == "" {
+		return ""
+	}
+	return h + `<br><br><div style="white-space:pre-wrap">` + html.EscapeString(strings.TrimRight(text, "\n")) + "</div>"
 }
 
 func (s *Server) createDraft(ctx context.Context, req *mcp.CallToolRequest, in draftInput) (*mcp.CallToolResult, error) {
@@ -898,6 +1057,7 @@ type sendInput struct {
 	Bcc         []string          `json:"bcc,omitempty" jsonschema:"blind copy recipients"`
 	Subject     string            `json:"subject,omitempty" jsonschema:"subject"`
 	Body        string            `json:"body,omitempty" jsonschema:"plain-text body"`
+	HTMLBody    string            `json:"html_body,omitempty" jsonschema:"formatted body as HTML; the plain-text part is made from it unless body is given too"`
 	ReplyTo     string            `json:"reply_to_email_id,omitempty" jsonschema:"id of the email this message answers"`
 	ReplyAll    bool              `json:"reply_all,omitempty" jsonschema:"with reply_to_email_id, also address the other original recipients"`
 	NoQuote     bool              `json:"no_quote,omitempty" jsonschema:"with reply_to_email_id, do not quote the original message"`
@@ -921,7 +1081,7 @@ func (s *Server) sendEmail(ctx context.Context, req *mcp.CallToolRequest, in sen
 		emailID = jmap.ID(in.DraftID)
 	} else {
 		c, res, err = s.compose(ctx, d, m, draftInput{Identity: in.Identity, To: in.To, Cc: in.Cc, Bcc: in.Bcc, Subject: in.Subject,
-			Body: in.Body, ReplyTo: in.ReplyTo, ReplyAll: in.ReplyAll, NoQuote: in.NoQuote, Forward: in.Forward, Attachments: in.Attachments})
+			Body: in.Body, HTMLBody: in.HTMLBody, ReplyTo: in.ReplyTo, ReplyAll: in.ReplyAll, NoQuote: in.NoQuote, Forward: in.Forward, Attachments: in.Attachments})
 		emailID = "#draft"
 	}
 	if err != nil || res != nil {

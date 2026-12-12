@@ -113,7 +113,7 @@ func (s *Server) findFreeTime(ctx context.Context, req *mcp.CallToolRequest, in 
 		}
 		p := &personAvailability{Email: a}
 		people = append(people, p)
-		id, status, err := cc.principalFor(ctx, a)
+		id, status, err := principalFor(ctx, cc.c, cc.id, a)
 		if err != nil {
 			return nil, err
 		}
@@ -179,11 +179,11 @@ func (s *Server) findFreeTime(ctx context.Context, req *mcp.CallToolRequest, in 
 
 // principalFor finds the principal of an address on this server: through Principal/query, or the shared
 // accounts of the session when the server disables directory queries.
-func (cc *calendarContext) principalFor(ctx context.Context, addr string) (jmap.ID, string, error) {
-	if cc.c.HasCapability(ctx, jmapc.CapPrincipals) {
+func principalFor(ctx context.Context, c *jmapc.Client, account jmap.ID, addr string) (jmap.ID, string, error) {
+	if c.HasCapability(ctx, jmapc.CapPrincipals) {
 		r := &jmap.Request{}
-		qid := r.Invoke(&jmapc.PrincipalQuery{Account: cc.id, Filter: &jmapc.PrincipalFilter{Email: addr}})
-		resp, err := cc.c.Do(ctx, r)
+		qid := r.Invoke(&jmapc.PrincipalQuery{Account: account, Filter: &jmapc.PrincipalFilter{Email: addr}})
+		resp, err := c.Do(ctx, r)
 		if err != nil {
 			return "", "", err
 		}
@@ -199,7 +199,7 @@ func (cc *calendarContext) principalFor(ctx context.Context, addr string) (jmap.
 			return "", "", err
 		}
 	}
-	sess, err := cc.c.Session(ctx)
+	sess, err := c.Session(ctx)
 	if err != nil {
 		return "", "", err
 	}

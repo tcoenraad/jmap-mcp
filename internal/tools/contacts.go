@@ -23,7 +23,8 @@ func (s *Server) registerContacts() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "search_contacts",
 		Description: "Search the user's contacts by name, email address, phone, organization or any text, optionally in one address book. " +
-			"Returns compact summaries (id, name, email addresses, phone numbers, organization, address books) with pagination." + untrustedContacts,
+			"Returns compact summaries (id, name, email addresses, phone numbers, organization, address books) with pagination, " +
+			"and the account's address books (id, name, default, read-only)." + untrustedContacts,
 		Annotations: readOnly("Search contacts"),
 	}, handler(s.searchContacts))
 
@@ -318,6 +319,21 @@ type contactSummary struct {
 	AddressBooks []string `json:"address_books,omitempty"`
 }
 
+type bookView struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Default  bool   `json:"default,omitempty"`
+	ReadOnly bool   `json:"read_only,omitempty"`
+}
+
+func bookViews(books []*jmapc.AddressBook) []bookView {
+	out := make([]bookView, 0, len(books))
+	for _, b := range books {
+		out = append(out, bookView{ID: string(b.ID), Name: b.Name, Default: b.IsDefault, ReadOnly: b.MyRights != nil && !b.MyRights.MayWrite})
+	}
+	return out
+}
+
 func bookNames(ids map[string]bool, books []*jmapc.AddressBook) []string {
 	names := map[string]string{}
 	for _, b := range books {
@@ -410,7 +426,7 @@ func (s *Server) searchContacts(ctx context.Context, req *mcp.CallToolRequest, i
 			out = append(out, summarizeCard(c, books))
 		}
 	}
-	result := map[string]any{"account": cc.acct.Email, "position": q.Position, "total": q.Total, "contacts": out}
+	result := map[string]any{"account": cc.acct.Email, "position": q.Position, "total": q.Total, "contacts": out, "address_books": bookViews(books)}
 	if next := q.Position + int64(len(q.IDs)); uint64(next) < q.Total {
 		result["next_position"] = next
 	}
