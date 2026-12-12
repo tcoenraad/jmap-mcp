@@ -10,11 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mikluko/jmap"
-	"github.com/mikluko/jmap/mail/email"
-	"github.com/mikluko/jmap/mail/mailbox"
-	"github.com/mikluko/jmap/mail/thread"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
+	"sarak.sh/mikluko/jmap/mail/email"
+	"sarak.sh/mikluko/jmap/mail/mailbox"
+	"sarak.sh/mikluko/jmap/mail/thread"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 	"github.com/kOlapsis/jmap-mcp/internal/mailview"

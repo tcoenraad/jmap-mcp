@@ -94,7 +94,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	if err := c.LogLevel.UnmarshalText([]byte(level)); err != nil {
 		return nil, fmt.Errorf("invalid log level %q", level)
 	}
-	for _, h := range strings.Split(redirects, ",") {
+	for h := range strings.SplitSeq(redirects, ",") {
 		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
 			if strings.ContainsAny(h, "/:@ ") {
 				return nil, fmt.Errorf("invalid allowed redirect host %q: give a host name such as claude.ai, or loopback", h)
@@ -104,7 +104,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	}
 	if resolve != "" {
 		c.Net.Resolve = map[string]string{}
-		for _, kv := range strings.Split(resolve, ",") {
+		for kv := range strings.SplitSeq(resolve, ",") {
 			from, to, ok := strings.Cut(strings.TrimSpace(kv), "=")
 			if !ok {
 				return nil, fmt.Errorf("invalid --dev-resolve entry %q", kv)

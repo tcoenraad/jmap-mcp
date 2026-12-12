@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mikluko/jmap"
-	"github.com/mikluko/jmap/mail/email"
-	"github.com/mikluko/jmap/mail/emailsubmission"
-	"github.com/mikluko/jmap/mail/mailbox"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
+	"sarak.sh/mikluko/jmap/mail/email"
+	"sarak.sh/mikluko/jmap/mail/emailsubmission"
+	"sarak.sh/mikluko/jmap/mail/mailbox"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 	"github.com/kOlapsis/jmap-mcp/internal/mailview"
@@ -26,7 +26,7 @@ func (s *Server) registerScheduled() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name:        "cancel_scheduled_emails",
 		Description: "Cancel scheduled emails before they leave; each goes back to the Drafts mailbox, like an Outbox in a mail app.",
-		Annotations: &mcp.ToolAnnotations{Title: "Cancel scheduled emails", IdempotentHint: true, DestructiveHint: ptr(false)},
+		Annotations: &mcp.ToolAnnotations{Title: "Cancel scheduled emails", IdempotentHint: true, DestructiveHint: new(false)},
 	}, handler(s.cancelScheduled))
 }
 

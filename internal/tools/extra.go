@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mikluko/jmap"
-	"github.com/mikluko/jmap/mail/vacationresponse"
-	"github.com/mikluko/jmap/sieve/sievescript"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
+	"sarak.sh/mikluko/jmap/mail/vacationresponse"
+	"sarak.sh/mikluko/jmap/sieve/sievescript"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 )
@@ -21,7 +21,7 @@ func (s *Server) registerVacation() {
 		Name: "vacation_response",
 		Description: "Read the automatic out-of-office reply, or change it when any of enabled, subject, text_body, from_date or to_date is given. " +
 			"Changes are confirmed by the user, since the reply is sent to everyone who writes.",
-		Annotations: &mcp.ToolAnnotations{Title: "Out-of-office reply", IdempotentHint: true, DestructiveHint: ptr(false)},
+		Annotations: &mcp.ToolAnnotations{Title: "Out-of-office reply", IdempotentHint: true, DestructiveHint: new(false)},
 	}, handler(s.vacation))
 }
 
@@ -131,7 +131,7 @@ func (s *Server) registerSieve() {
 		Name: "sieve_scripts",
 		Description: "Manage server-side filtering rules (Sieve scripts, RFC 9661): action list, get (id), put (name, content, optional id to replace, activate), " +
 			"activate (id), deactivate or delete (id). Changes require the user's explicit confirmation, since a rule can redirect or discard mail.",
-		Annotations: &mcp.ToolAnnotations{Title: "Filtering rules", DestructiveHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{Title: "Filtering rules", DestructiveHint: new(true)},
 	}, handler(s.sieve))
 }
 

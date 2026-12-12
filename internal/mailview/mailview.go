@@ -8,9 +8,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/k3a/html2text"
-	"github.com/mikluko/jmap"
-	"github.com/mikluko/jmap/mail"
-	"github.com/mikluko/jmap/mail/email"
+	"sarak.sh/mikluko/jmap"
+	"sarak.sh/mikluko/jmap/mail"
+	"sarak.sh/mikluko/jmap/mail/email"
 )
 
 // SummaryProperties are the Email properties needed by Summarize.
@@ -242,7 +242,7 @@ func Truncate(s string, max int) (string, bool) {
 		return s, false
 	}
 	i := 0
-	for n := 0; n < max; n++ {
+	for range max {
 		_, size := utf8.DecodeRuneInString(s[i:])
 		i += size
 	}

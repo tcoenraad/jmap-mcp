@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -225,9 +226,7 @@ func (c *oauthClient) authURL(extra url.Values) string {
 	c.verifier = verifier
 	q := url.Values{"response_type": {"code"}, "client_id": {c.id}, "redirect_uri": {c.redirectURI()}, "state": {"xyz"},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"}, "resource": {c.b.http.URL + "/mcp"}}
-	for k, v := range extra {
-		q[k] = v
-	}
+	maps.Copy(q, extra)
 	return c.b.http.URL + "/authorize?" + q.Encode()
 }
 
@@ -284,9 +283,7 @@ func mcpStatus(t *testing.T, b *bridge, token string, header http.Header) (int, 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	for k, v := range header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, header)
 	if h := header.Get("Host"); h != "" {
 		req.Host = h
 	}
@@ -562,9 +559,7 @@ func TestStaticClientFallback(t *testing.T) {
 	admin := func(token string, form url.Values, header http.Header) int {
 		req, _ := http.NewRequest(http.MethodPost, b.http.URL+"/admin", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		for k, v := range header {
-			req.Header[k] = v
-		}
+		maps.Copy(req.Header, header)
 		if token != "" {
 			req.SetBasicAuth("admin", token)
 		}

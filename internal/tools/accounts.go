@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/mikluko/jmap"
-	"github.com/mikluko/jmap/mail/identity"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
+	"sarak.sh/mikluko/jmap/mail/identity"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 	"github.com/kOlapsis/jmap-mcp/internal/mailview"
@@ -31,7 +31,7 @@ func (s *Server) registerAccountTools() {
 		Name: "connect_account",
 		Description: "Connect a mail account from its email address. The server finds the mail server automatically and the user signs in " +
 			"in their browser, on the mail server's own page; never ask the user for a password. Set device_flow when the browser is on another machine.",
-		Annotations: &mcp.ToolAnnotations{Title: "Connect account", OpenWorldHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{Title: "Connect account", OpenWorldHint: new(true)},
 	}, handler(s.connectAccount))
 }
 

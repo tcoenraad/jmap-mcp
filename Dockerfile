@@ -2,7 +2,7 @@
 FROM --platform=$BUILDPLATFORM busybox:1.38 AS dirs
 RUN mkdir -p /data && chown 65532:65532 /data && chmod 700 /data
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 ARG TARGETPLATFORM
 LABEL io.modelcontextprotocol.server.name="io.github.kOlapsis/jmap-mcp"
 COPY --from=dirs --chown=65532:65532 /data /data

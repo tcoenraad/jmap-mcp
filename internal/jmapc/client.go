@@ -12,16 +12,16 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/mikluko/jmap"
+	"sarak.sh/mikluko/jmap"
 
 	// Register the method responses decoded by Do.
-	_ "github.com/mikluko/jmap/mail/email"
-	_ "github.com/mikluko/jmap/mail/emailsubmission"
-	_ "github.com/mikluko/jmap/mail/identity"
-	_ "github.com/mikluko/jmap/mail/mailbox"
-	_ "github.com/mikluko/jmap/mail/thread"
-	_ "github.com/mikluko/jmap/mail/vacationresponse"
-	_ "github.com/mikluko/jmap/sieve/sievescript"
+	_ "sarak.sh/mikluko/jmap/mail/email"
+	_ "sarak.sh/mikluko/jmap/mail/emailsubmission"
+	_ "sarak.sh/mikluko/jmap/mail/identity"
+	_ "sarak.sh/mikluko/jmap/mail/mailbox"
+	_ "sarak.sh/mikluko/jmap/mail/thread"
+	_ "sarak.sh/mikluko/jmap/mail/vacationresponse"
+	_ "sarak.sh/mikluko/jmap/sieve/sievescript"
 )
 
 // Capability URIs used by this project.

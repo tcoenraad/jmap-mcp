@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mikluko/jmap"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 )
@@ -26,7 +26,7 @@ func (s *Server) registerChangeEvents() {
 			"Or answer an invitation with reply (accepted, tentative, declined). " +
 			"When the server will email anyone (participants, invitees or the organizer), the user confirms it first. " +
 			"Only the organizer can change an event with other participants.",
-		Annotations: &mcp.ToolAnnotations{Title: "Update calendar event", DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{Title: "Update calendar event", DestructiveHint: new(false), OpenWorldHint: new(true)},
 	}, handler(s.updateEvent))
 
 	mcp.AddTool(s.Server, &mcp.Tool{
@@ -34,7 +34,7 @@ func (s *Server) registerChangeEvents() {
 		Description: "Delete events. An occurrence id removes only that occurrence, an event id the whole series. " +
 			"For events with other participants the server emails them, a cancellation when the user organizes it or a decline to the organizer, " +
 			"and the user confirms that first.",
-		Annotations: &mcp.ToolAnnotations{Title: "Delete calendar events", DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{Title: "Delete calendar events", DestructiveHint: new(true), OpenWorldHint: new(true)},
 	}, handler(s.deleteEvents))
 }
 
@@ -456,9 +456,7 @@ func changePatch(st *eventState, ids *myIdentities, in *updateEventInput) (map[s
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		for k, v := range times {
-			patch[k] = v
-		}
+		maps.Copy(patch, times)
 		lines = append(lines, line)
 	}
 	if in.ShowAs != "" || in.Categories != nil || in.Private != nil {

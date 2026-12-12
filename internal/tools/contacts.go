@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mikluko/jmap"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 )
@@ -36,19 +36,19 @@ func (s *Server) registerContacts() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name:        "create_contact",
 		Description: "Create a contact in an address book (default: the default one): name, email addresses, phone numbers, organization, job title, postal address, birthday and notes.",
-		Annotations: &mcp.ToolAnnotations{Title: "Create contact", DestructiveHint: ptr(false)},
+		Annotations: &mcp.ToolAnnotations{Title: "Create contact", DestructiveHint: new(false)},
 	}, handler(s.createContact))
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name:        "update_contact",
 		Description: "Change a contact: each given field replaces the current value (a list replaces the whole list, an empty value removes it); fields left out stay as they are.",
-		Annotations: &mcp.ToolAnnotations{Title: "Update contact", DestructiveHint: ptr(false)},
+		Annotations: &mcp.ToolAnnotations{Title: "Update contact", DestructiveHint: new(false)},
 	}, handler(s.updateContact))
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name:        "delete_contacts",
 		Description: "Delete contacts. This cannot be undone.",
-		Annotations: &mcp.ToolAnnotations{Title: "Delete contacts", DestructiveHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{Title: "Delete contacts", DestructiveHint: new(true)},
 	}, handler(s.deleteContacts))
 }
 

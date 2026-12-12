@@ -103,7 +103,7 @@ func (noSRV) LookupSRV(context.Context, string, string, string) (string, []*net.
 // A JMAP host naming another domain's authorization server must be refused, or it would receive that server's tokens.
 func TestDiscoverRefusesForeignAuthorizationServer(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := strings.Split(r.Host, ":")[0]
+		host, _, _ := strings.Cut(r.Host, ":")
 		switch {
 		case r.URL.Path == "/.well-known/jmap":
 			http.Redirect(w, r, "/jmap/session", http.StatusTemporaryRedirect)
@@ -176,7 +176,7 @@ func TestRotatedRefreshTokenIsSaved(t *testing.T) {
 func TestBearerNotSentAcrossHosts(t *testing.T) {
 	var got = map[string]string{}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := strings.Split(r.Host, ":")[0]
+		host, _, _ := strings.Cut(r.Host, ":")
 		got[host+r.URL.Path] = r.Header.Get("Authorization")
 		switch r.URL.Path {
 		case "/same":
@@ -298,7 +298,7 @@ func TestRegisterDoesNotRetryOnServerError(t *testing.T) {
 func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 	resource := ""
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := strings.Split(r.Host, ":")[0]
+		host, _, _ := strings.Cut(r.Host, ":")
 		switch {
 		case r.URL.Path == "/.well-known/jmap":
 			http.Redirect(w, r, "/jmap/session", http.StatusTemporaryRedirect)

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mikluko/jmap"
+	"sarak.sh/mikluko/jmap"
 )
 
 // ErrUnauthorized means the mail server rejected the credentials.

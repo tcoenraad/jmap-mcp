@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/mikluko/jmap"
+	"sarak.sh/mikluko/jmap"
 )
 
 // CapContacts is JMAP for Contacts (RFC 9610), with JSContact cards (RFC 9553).

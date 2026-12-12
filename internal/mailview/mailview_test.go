@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikluko/jmap"
-	"github.com/mikluko/jmap/mail"
-	"github.com/mikluko/jmap/mail/email"
+	"sarak.sh/mikluko/jmap"
+	"sarak.sh/mikluko/jmap/mail"
+	"sarak.sh/mikluko/jmap/mail/email"
 )
 
 func TestTruncate(t *testing.T) {

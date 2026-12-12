@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mikluko/jmap"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/oauth2"
+	"sarak.sh/mikluko/jmap"
 
 	"github.com/kOlapsis/jmap-mcp/internal/config"
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"

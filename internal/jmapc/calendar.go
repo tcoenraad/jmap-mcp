@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/mikluko/jmap"
+	"sarak.sh/mikluko/jmap"
 )
 
 // CapCalendars is the JMAP for Calendars capability (draft-ietf-jmap-calendars).

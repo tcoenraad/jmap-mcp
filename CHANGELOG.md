@@ -55,6 +55,13 @@ All notable changes to this project are documented here. The format follows
   registered clients: the local mode registers again without it and then signs in through the
   browser only.
 
+### Changed
+
+- Dependencies: the JMAP library moved to its new module path `sarak.sh/mikluko/jmap` (v0.28.1),
+  with current releases of the MCP SDK, `jsonschema-go`, `html2text` and `golang.org/x/net`; the
+  image runs on distroless Debian 13; code uses current Go idioms (`new(expr)`, `strings.Cut`,
+  `strings.SplitSeq`, `maps.Copy`, range over int).
+
 ## [0.3.0] - 2026-10-24
 
 ### Added

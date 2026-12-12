@@ -418,7 +418,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Library | Assessment |
 |---|---|
 | [`git.sr.ht/~rockorager/go-jmap`](https://git.sr.ht/~rockorager/go-jmap) | Used by aerc, covers core, mail and push. Last release v0.5.3 in February 2025, no Sieve. |
-| [`github.com/mikluko/jmap`](https://github.com/mikluko/jmap) | Maintained fork of the above (v0.26.0, February 2026): same coverage, including EmailSubmission, Identity and VacationResponse, plus Sieve scripts (RFC 9661). **Chosen.** |
+| [`sarak.sh/mikluko/jmap`](https://github.com/mikluko/jmap) (formerly `github.com/mikluko/jmap`) | Maintained fork of the above (v0.28.1; module path changed in v0.28): same coverage, including EmailSubmission, Identity and VacationResponse, plus Sieve scripts (RFC 9661). **Chosen.** |
 | [`github.com/rhyselsmore/go-jmap`](https://github.com/rhyselsmore/go-jmap) | Recent and well designed, but announced as "not yet usable" and without EmailSubmission or Identity. |
 
 `mikluko/jmap` provides the method and object types. The transport is completed in

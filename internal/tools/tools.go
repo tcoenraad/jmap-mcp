@@ -8,14 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/mikluko/jmap"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 	"github.com/kOlapsis/jmap-mcp/internal/mailview"
@@ -157,10 +158,8 @@ func handler[In any](f func(context.Context, *mcp.CallToolRequest, In) (*mcp.Cal
 }
 
 func readOnly(title string) *mcp.ToolAnnotations {
-	return &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, OpenWorldHint: ptr(true)}
+	return &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, OpenWorldHint: new(true)}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 const mrtrVersion = "2026-07-28"
 
@@ -237,10 +236,8 @@ func (d *dialog) choose(ctx context.Context, key, msg string, options []string) 
 		return "", nil, errors.New("the user declined to choose")
 	}
 	c, _ := r.Content["choice"].(string)
-	for _, o := range options {
-		if o == c {
-			return c, nil, nil
-		}
+	if slices.Contains(options, c) {
+		return c, nil, nil
 	}
 	return "", nil, fmt.Errorf("invalid choice %q", c)
 }

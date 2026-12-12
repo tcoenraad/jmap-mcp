@@ -9,8 +9,8 @@ import (
 	"time"
 	_ "time/tzdata" // event times are computed in the user's IANA zone, also where the OS has no zoneinfo
 
-	"github.com/mikluko/jmap"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sarak.sh/mikluko/jmap"
 
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 )
@@ -20,7 +20,7 @@ func (s *Server) registerCreateEvent() {
 		Name: "create_event",
 		Description: "Create an event in one of the user's calendars: title, start, end or duration, time zone, all-day, location, description, " +
 			"a reminder and an optional repetition. Without invite nobody is emailed; with invite the server emails the invitations, after the user confirms them.",
-		Annotations: &mcp.ToolAnnotations{Title: "Create calendar event", DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{Title: "Create calendar event", DestructiveHint: new(false), OpenWorldHint: new(true)},
 	}, handler(s.createEvent))
 }
 
