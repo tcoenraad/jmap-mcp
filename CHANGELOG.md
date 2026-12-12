@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Shared mailboxes: other mail accounts in the JMAP session of a connected account, such as group
+  mailboxes the user is a member of, appear in `list_accounts` (`shared`, `via`) and are used by the
+  mail tools when passed as `account`. They are never the implicit account; calendar and contact
+  tools refuse them.
 - Optional stateless Streamable HTTP transport for `serve`, enabled with `--stateless` or
   `JMAP_MCP_STATELESS=true`.
 - The RFC 8707 resource indicator: when the JMAP host's RFC 9728 metadata names a resource on its

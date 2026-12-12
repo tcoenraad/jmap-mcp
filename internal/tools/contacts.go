@@ -64,6 +64,9 @@ func (s *Server) contacts(ctx context.Context, d *dialog, name string) (*contact
 	if err != nil || res != nil {
 		return nil, res, err
 	}
+	if a.SharedID != "" {
+		return nil, nil, fmt.Errorf("%s is a shared mailbox: it has mail tools only, not contacts", a.Email)
+	}
 	if !a.Client.HasCapability(ctx, jmapc.CapContacts) {
 		return nil, nil, fmt.Errorf("the account %s does not give access to contacts; if the server has contacts, reconnect the account so the contacts scope is granted", a.Email)
 	}

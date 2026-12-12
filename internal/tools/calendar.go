@@ -76,6 +76,9 @@ func (s *Server) calendars(ctx context.Context, d *dialog, name string) (*calend
 	if err != nil || res != nil {
 		return nil, res, err
 	}
+	if a.SharedID != "" {
+		return nil, nil, fmt.Errorf("%s is a shared mailbox: it has mail tools only, not calendars", a.Email)
+	}
 	if !a.Client.HasCapability(ctx, jmapc.CapCalendars) {
 		return nil, nil, fmt.Errorf("the account %s does not give access to calendars; if the server has calendars, reconnect the account so the calendars scope is granted", a.Email)
 	}

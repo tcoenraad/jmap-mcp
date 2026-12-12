@@ -20,7 +20,7 @@ import (
 func (s *Server) registerAccountTools() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name:        "list_accounts",
-		Description: "List the connected mail accounts and the default one. Pass set_default to change the default account.",
+		Description: "List the connected mail accounts, the default one, and the shared mailboxes they give access to (shared: true; pass their address as account to the mail tools). Pass set_default to change the default account.",
 		Annotations: &mcp.ToolAnnotations{Title: "List accounts", IdempotentHint: true},
 	}, handler(s.listAccounts))
 
@@ -45,17 +45,25 @@ func (s *Server) listAccounts(ctx context.Context, _ *mcp.CallToolRequest, in li
 			return nil, err
 		}
 	}
-	accts, err := s.opts.Backend.Accounts(ctx)
+	accts, err := s.accounts(ctx)
 	if err != nil {
 		return nil, err
+	}
+	connected := 0
+	for _, a := range accts {
+		if a.SharedID == "" {
+			connected++
+		}
 	}
 	type view struct {
 		Email   string `json:"email"`
 		Default bool   `json:"default,omitempty"`
+		Shared  bool   `json:"shared,omitempty"`
+		Via     string `json:"via,omitempty"`
 	}
 	out := make([]view, 0, len(accts))
 	for _, a := range accts {
-		out = append(out, view{Email: a.Email, Default: a.Default || len(accts) == 1})
+		out = append(out, view{Email: a.Email, Default: a.SharedID == "" && (a.Default || connected == 1), Shared: a.SharedID != "", Via: a.Via})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Email < out[j].Email })
 	return text(map[string]any{"accounts": out}), nil
