@@ -648,7 +648,8 @@ func parseAddresses(list []string) ([]*jmail.Address, error) {
 	return out, nil
 }
 
-// pickIdentity resolves the sender identity: explicit, single, matching the original recipients, or asked.
+// pickIdentity resolves the sender identity like a mail app: explicit, single, the address the original was sent to,
+// the account's own address, and only then asked.
 func (m *mailContext) pickIdentity(ctx context.Context, d *dialog, want string, recipients []*jmail.Address) (*identity.Identity, *mcp.CallToolResult, error) {
 	ids, err := m.identities(ctx)
 	if err != nil {
@@ -660,6 +661,22 @@ func (m *mailContext) pickIdentity(ctx context.Context, d *dialog, want string, 
 		}
 		return &identity.Identity{Email: m.acct.Email}, nil, nil
 	}
+	id, labels, err := chooseIdentity(ids, want, recipients, m.acct.Email)
+	if err != nil || id != nil {
+		return id, nil, err
+	}
+	choice, res, err := d.choose(ctx, "identity", "Which address should this message be sent from?", labels)
+	if errors.Is(err, errNoElicitation) {
+		return nil, nil, fmt.Errorf("several sender identities are available (%s): pass identity", strings.Join(labels, ", "))
+	}
+	if err != nil || res != nil {
+		return nil, res, err
+	}
+	return ids[slices.Index(labels, choice)], nil, nil
+}
+
+// chooseIdentity picks the identity without asking, or returns nil and the labels to ask with.
+func chooseIdentity(ids []*identity.Identity, want string, recipients []*jmail.Address, own string) (*identity.Identity, []string, error) {
 	labels := make([]string, len(ids))
 	for i, id := range ids {
 		labels[i] = mailview.Address(&jmail.Address{Name: id.Name, Email: id.Email})
@@ -687,14 +704,18 @@ func (m *mailContext) pickIdentity(ctx context.Context, d *dialog, want string, 
 	if len(matching) == 1 {
 		return matching[0], nil, nil
 	}
-	choice, res, err := d.choose(ctx, "identity", "Which address should this message be sent from?", labels)
-	if errors.Is(err, errNoElicitation) {
-		return nil, nil, fmt.Errorf("several sender identities are available (%s): pass identity", strings.Join(labels, ", "))
+	if len(matching) == 0 {
+		var mine []*identity.Identity
+		for _, id := range ids {
+			if strings.EqualFold(id.Email, own) {
+				mine = append(mine, id)
+			}
+		}
+		if len(mine) == 1 {
+			return mine[0], nil, nil
+		}
 	}
-	if err != nil || res != nil {
-		return nil, res, err
-	}
-	return ids[slices.Index(labels, choice)], nil, nil
+	return nil, labels, nil
 }
 
 func ownAddress(a *jmail.Address, own []string) bool {
