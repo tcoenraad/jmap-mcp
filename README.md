@@ -323,6 +323,7 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--log-level` | `info` | `debug`, `info`, `warn` or `error`. Logs never contain secrets, codes or email bodies. |
 | `--enable-send` | `false` | Register `send_email`. |
 | `--client-approval` | `false` | Let the MCP client's approval of a tool call confirm sending and calendar emails, like a mail app's Send button, instead of asking again. Permanent deletion, filtering rules and the out-of-office reply are still confirmed. |
+| `--allowed-redirects` | empty | `serve`: comma-separated host names whose https redirect URIs OAuth clients may use (exact host, e.g. `claude.ai,chatgpt.com`), plus `loopback` for local apps. Other clients are refused at registration, for metadata documents and at authorization. Empty allows any client. |
 | `--stateless` | `false` | Use stateless MCP Streamable HTTP transport (`serve`) instead of stateful sessions. POST-only; GET and DELETE return 405. |
 | `--allow-private-networks` | `false` | Allow mail servers on private or loopback addresses (for example on the same LAN). It disables part of the SSRF protection. |
 
