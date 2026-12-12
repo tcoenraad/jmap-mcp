@@ -50,6 +50,7 @@ converted to text and truncated with an explicit flag.
 | `update_emails` | Read, unread, flagged, unflagged, and categories (keywords) added or removed. |
 | `move_emails` | Move to a mailbox given by id, role or name. |
 | `create_folder` | Create a folder, at the top level or inside a parent given by id, role or name. |
+| `update_folder` | Rename or move a folder, or set its role (archive, junk...) so mail apps and sorting use it; a role change is confirmed. |
 | `delete_emails` | Trash by default; `permanent` destroys after the user's confirmation. |
 | `create_draft` | New message, reply (In-Reply-To, References, `Re:` subject, quote, reply-all recipients) or forward (`Fwd:` subject, the original message and its attachments); attachments uploaded over JMAP. |
 | `send_email` | Sends a draft, or composes and sends (also replies and forwards), now or later (`send_at`, SMTP FUTURERELEASE). Disabled unless `--enable-send`; every message is confirmed by the user, or by the client's approval with `--client-approval`. |

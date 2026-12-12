@@ -38,7 +38,7 @@ func TestOptionalToolsFollowCapabilitiesAndSendFlag(t *testing.T) {
 	if strings.Contains(names, "send_email") || strings.Contains(names, "connect_account") {
 		t.Errorf("send_email must stay disabled and connect_account needs a connector: %s", names)
 	}
-	if n := len(strings.Split(names, ",")); n > 26 {
+	if n := len(strings.Split(names, ",")); n > 27 {
 		t.Errorf("%d tools, the surface must stay small", n)
 	}
 	names = toolNames(t, connect(t, New(Options{Backend: &staticBackend{accounts: []*Account{acct}}, SendEnabled: true}), nil))

@@ -49,6 +49,13 @@ func (s *Server) registerWriteTools() {
 	}, handler(s.createFolder))
 
 	mcp.AddTool(s.Server, &mcp.Tool{
+		Name: "update_folder",
+		Description: "Rename a folder, move it under another parent (or to the top level), or set its role (archive, junk, sent...) " +
+			"so mail apps and automatic sorting use it. A role change always requires the user's confirmation.",
+		Annotations: &mcp.ToolAnnotations{Title: "Update folder", IdempotentHint: true, DestructiveHint: new(false)},
+	}, handler(s.updateFolder))
+
+	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "delete_emails",
 		Description: "Move emails to the trash. With permanent=true, destroy them instead; this cannot be undone " +
 			"and always requires the user's explicit confirmation.",
@@ -243,6 +250,138 @@ func (s *Server) createFolder(ctx context.Context, req *mcp.CallToolRequest, in 
 		path = mailboxPaths(list)[mb.ParentID] + "/" + name
 	}
 	return text(map[string]any{"id": created.ID, "path": path}), nil
+}
+
+type updateFolderInput struct {
+	Account string  `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
+	Folder  string  `json:"folder" jsonschema:"the folder to change: id, role or name"`
+	Name    string  `json:"name,omitempty" jsonschema:"new name"`
+	Parent  *string `json:"parent,omitempty" jsonschema:"new parent mailbox: id, role or name; empty string for the top level"`
+	Role    string  `json:"role,omitempty" jsonschema:"new role: inbox, archive, drafts, sent, trash, junk, important, flagged or all; none removes the role"`
+	Confirm bool    `json:"confirm,omitempty" jsonschema:"with role, only when the client cannot ask the user itself: set it after the user explicitly approved the change"`
+}
+
+// folderRoles are the roles update_folder may set; "none" clears the role.
+var folderRoles = []mailbox.Role{mailbox.RoleInbox, mailbox.RoleArchive, mailbox.RoleDrafts, mailbox.RoleSent, mailbox.RoleTrash,
+	mailbox.RoleJunk, mailbox.RoleImportant, mailbox.RoleFlagged, mailbox.RoleAll}
+
+// folderPatch checks an update_folder request against the account's mailboxes and returns the Mailbox/set patch
+// with a line per change for the confirmation.
+func folderPatch(list []*mailbox.Mailbox, target *mailbox.Mailbox, in updateFolderInput) (jmap.Patch, []string, error) {
+	paths := mailboxPaths(list)
+	patch := jmap.Patch{}
+	var lines []string
+	if name := strings.TrimSpace(in.Name); name != "" && name != target.Name {
+		patch["name"] = name
+		lines = append(lines, fmt.Sprintf("rename %q to %q", paths[target.ID], name))
+	}
+	if in.Parent != nil {
+		var parentID jmap.ID
+		if strings.TrimSpace(*in.Parent) != "" {
+			parent, err := findMailbox(list, *in.Parent)
+			if err != nil {
+				return nil, nil, err
+			}
+			for id := parent.ID; id != ""; id = parentOf(list, id) {
+				if id == target.ID {
+					return nil, nil, fmt.Errorf("cannot move %q into itself or one of its subfolders", paths[target.ID])
+				}
+			}
+			parentID = parent.ID
+		}
+		if parentID != target.ParentID {
+			if parentID == "" {
+				patch["parentId"] = nil
+				lines = append(lines, fmt.Sprintf("move %q to the top level", paths[target.ID]))
+			} else {
+				patch["parentId"] = parentID
+				lines = append(lines, fmt.Sprintf("move %q into %q", paths[target.ID], paths[parentID]))
+			}
+		}
+	}
+	if role := strings.ToLower(strings.TrimSpace(in.Role)); role != "" {
+		switch {
+		case role == "none":
+			if target.Role != "" {
+				patch["role"] = nil
+				lines = append(lines, fmt.Sprintf("remove the role %s from %q", target.Role, paths[target.ID]))
+			}
+		case !slices.Contains(folderRoles, mailbox.Role(role)):
+			return nil, nil, fmt.Errorf("unknown role %q; use one of %v or none", role, folderRoles)
+		case mailbox.Role(role) != target.Role:
+			for _, mb := range list {
+				if mb.Role == mailbox.Role(role) {
+					return nil, nil, fmt.Errorf("%q already has the role %s; remove it there first (role=none)", paths[mb.ID], role)
+				}
+			}
+			patch["role"] = role
+			lines = append(lines, fmt.Sprintf("give %q the role %s", paths[target.ID], role))
+		}
+	}
+	return patch, lines, nil
+}
+
+func parentOf(list []*mailbox.Mailbox, id jmap.ID) jmap.ID {
+	for _, mb := range list {
+		if mb.ID == id {
+			return mb.ParentID
+		}
+	}
+	return ""
+}
+
+func (s *Server) updateFolder(ctx context.Context, req *mcp.CallToolRequest, in updateFolderInput) (*mcp.CallToolResult, error) {
+	if strings.TrimSpace(in.Folder) == "" {
+		return nil, errors.New("folder is empty")
+	}
+	d := newDialog(req)
+	m, res, err := s.mail(ctx, d, in.Account)
+	if err != nil || res != nil {
+		return res, err
+	}
+	list, err := m.mailboxes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target, err := findMailbox(list, in.Folder)
+	if err != nil {
+		return nil, err
+	}
+	patch, lines, err := folderPatch(list, target, in)
+	if err != nil {
+		return nil, err
+	}
+	if len(patch) == 0 {
+		return nil, errors.New("nothing to change: give a new name, parent or role")
+	}
+	if _, ok := patch["role"]; ok {
+		msg := "In " + m.acct.Email + ": " + strings.Join(lines, "; ") + "."
+		if res, err := confirmOrArg(ctx, d, "update_folder", msg, in.Confirm, "Changing a folder role"); err != nil || res != nil {
+			return res, err
+		}
+	}
+	r := &jmap.Request{}
+	sid := r.Invoke(&mailbox.Set{Account: m.id, Update: map[jmap.ID]jmap.Patch{target.ID: patch}})
+	resp, err := m.c.Do(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	out, err := jmapc.Result[*mailbox.SetResponse](resp, sid)
+	if err != nil {
+		return nil, err
+	}
+	if err := jmapc.SetErrors(out.NotUpdated); err != nil {
+		return nil, err
+	}
+	if list, err = m.mailboxes(ctx); err != nil {
+		return nil, err
+	}
+	for _, mb := range list {
+		if mb.ID == target.ID {
+			return text(map[string]any{"id": mb.ID, "path": mailboxPaths(list)[mb.ID], "role": mb.Role, "changes": lines}), nil
+		}
+	}
+	return nil, errors.New("the folder is gone after the update")
 }
 
 type deleteInput struct {
